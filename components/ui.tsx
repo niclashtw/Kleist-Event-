@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Star } from "lucide-react";
 import type { BadgeTone } from "@/lib/options";
 
 export function cn(...classes: Array<string | false | null | undefined>): string {
@@ -23,6 +24,23 @@ export function Badge({ children, tone = "neutral" }: { children: ReactNode; ton
       )}
     >
       {children}
+    </span>
+  );
+}
+
+export function Zuverlaessigkeit({ wert }: { wert: number | null | undefined }) {
+  if (!wert) {
+    return <span className="text-xs text-muted">Nicht bewertet</span>;
+  }
+  return (
+    <span className="inline-flex items-center gap-0.5" title={`${wert} von 5`}>
+      {[1, 2, 3, 4, 5].map((stufe) => (
+        <Star
+          key={stufe}
+          className={cn("h-3.5 w-3.5", stufe <= wert ? "fill-amber-400 text-amber-400" : "text-line")}
+        />
+      ))}
+      <span className="ml-1 text-xs tabular-nums text-ink-soft">{wert}/5</span>
     </span>
   );
 }

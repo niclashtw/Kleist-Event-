@@ -6,9 +6,13 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:webpack": "next build --webpack",
+    "e2e": "npm run build:webpack && playwright test",
+    "e2e:prepare": "node e2e/prepare.mjs",
     "start": "next start",
     "test": "vitest run",
     "db:migrate": "prisma migrate dev",
+    "db:init": "tsx prisma/init.ts",
     "db:seed": "tsx prisma/seed.ts",
     "postinstall": "prisma generate"
   },
@@ -23,6 +27,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.12",

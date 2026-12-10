@@ -46,6 +46,11 @@ prisma/dev.db-journal
 *.db
 *.db-journal
 lib/generated/
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
 jspm_packages/
 
 # Snowpack dependency directory (https://snowpack.dev/)

@@ -1,6 +1,12 @@
 import { parseEuroToCents } from "./money";
 import { isValidDateInput, parseDateInput } from "./format";
-import { ANGEBOTSSTATUS, ANZAHLUNGSSTATUS, KUNDENTYPEN, VERANSTALTUNGSSTATUS } from "./options";
+import {
+  ANGEBOTSSTATUS,
+  ANZAHLUNGSSTATUS,
+  KUNDENTYPEN,
+  VERANSTALTUNGSSTATUS,
+  istUnverbindlich,
+} from "./options";
 import type { Errors } from "./forms";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -104,4 +110,71 @@ export function validateVeranstaltung(input: VeranstaltungInput): Errors {
 
 export function hasErrors(errors: Errors): boolean {
   return Object.keys(errors).length > 0;
+}
+
+export type DienstleisterInput = {
+  firma: string;
+  email: string;
+  zuverlaessigkeit: string;
+};
+
+export function validateDienstleister(input: DienstleisterInput): Errors {
+  const errors: Errors = {};
+
+  if (!input.firma.trim()) {
+    errors.firma = "Bitte eine Firma oder einen Namen angeben.";
+  }
+
+  if (input.email.trim() && !EMAIL_PATTERN.test(input.email.trim())) {
+    errors.email = "Bitte eine gültige E-Mail-Adresse angeben.";
+  }
+
+  if (input.zuverlaessigkeit.trim()) {
+    const wert = Number(input.zuverlaessigkeit);
+    if (!Number.isInteger(wert) || wert < 1 || wert > 5) {
+      errors.zuverlaessigkeit = "Bitte einen Wert von 1 bis 5 wählen.";
+    }
+  }
+
+  return errors;
+}
+
+export type BuchungInput = {
+  leistung: string;
+  dienstleisterId: string;
+  veranstaltungId: string;
+  geplant: string;
+  status: string;
+};
+
+export function validateBuchung(input: BuchungInput): Errors {
+  const errors: Errors = {};
+
+  if (!input.leistung.trim()) {
+    errors.leistung = "Bitte die angefragte Leistung angeben.";
+  }
+
+  if (!input.dienstleisterId.trim()) {
+    errors.dienstleisterId = "Bitte einen Dienstleister auswählen.";
+  }
+
+  if (!input.veranstaltungId.trim()) {
+    errors.veranstaltungId = "Die Buchung braucht eine Veranstaltung.";
+  }
+
+  if (input.geplant.trim()) {
+    const cents = parseEuroToCents(input.geplant);
+    if (cents === null || Number.isNaN(cents)) {
+      errors.geplant = "Bitte einen gültigen Betrag angeben, z. B. 12500,00.";
+    } else if (cents < 0) {
+      errors.geplant = "Die geplanten Kosten dürfen nicht negativ sein.";
+    }
+  }
+
+  // BR01: Vor der Anzahlung sind nur unverbindliche Anfragen und Zusagen erlaubt.
+  if (!istUnverbindlich(input.status)) {
+    errors.status = "Verbindliche Buchungen sind erst nach der Anzahlung möglich (F-003).";
+  }
+
+  return errors;
 }

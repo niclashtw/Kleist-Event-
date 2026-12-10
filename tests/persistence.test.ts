@@ -2,8 +2,12 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 
 async function leereDatenbank() {
+  await prisma.buchungStatusEreignis.deleteMany();
+  await prisma.buchung.deleteMany();
   await prisma.veranstaltung.deleteMany();
   await prisma.kunde.deleteMany();
+  await prisma.dienstleister.deleteMany();
+  await prisma.gewerk.deleteMany();
 }
 
 async function kundeAnlegen(name = "Testfirma GmbH") {
@@ -89,5 +93,61 @@ describe("Kunden und Veranstaltungen speichern", () => {
     const kunde = await kundeAnlegen();
     await prisma.kunde.delete({ where: { id: kunde.id } });
     expect(await prisma.kunde.count()).toBe(0);
+  });
+});
+
+describe("Dienstleister, Gewerke und Buchungen speichern", () => {
+  beforeEach(leereDatenbank);
+
+  it("speichert einen Dienstleister mit mehreren Gewerken (n:m)", async () => {
+    const catering = await prisma.gewerk.create({ data: { name: "Catering" } });
+    const service = await prisma.gewerk.create({ data: { name: "Servicepersonal" } });
+
+    const dienstleister = await prisma.dienstleister.create({
+      data: {
+        firma: "Tafelwerk",
+        gewerke: { connect: [{ id: catering.id }, { id: service.id }] },
+      },
+    });
+
+    const gelesen = await prisma.dienstleister.findUniqueOrThrow({
+      where: { id: dienstleister.id },
+      include: { gewerke: true },
+    });
+    expect(gelesen.gewerke.map((gewerk) => gewerk.name).sort()).toEqual(["Catering", "Servicepersonal"]);
+  });
+
+  it("erlaubt eine unbewertete Zuverlaessigkeit (null bleibt null)", async () => {
+    const dienstleister = await prisma.dienstleister.create({ data: { firma: "Ohne Bewertung" } });
+    const gelesen = await prisma.dienstleister.findUniqueOrThrow({ where: { id: dienstleister.id } });
+    expect(gelesen.zuverlaessigkeit).toBeNull();
+  });
+
+  it("verhindert das Loeschen eines Dienstleisters mit Buchungen", async () => {
+    const kunde = await kundeAnlegen();
+    const veranstaltung = await prisma.veranstaltung.create({ data: { bezeichnung: "Event", kundeId: kunde.id } });
+    const dienstleister = await prisma.dienstleister.create({ data: { firma: "Bleibt" } });
+    await prisma.buchung.create({
+      data: { leistung: "Buffet", veranstaltungId: veranstaltung.id, dienstleisterId: dienstleister.id },
+    });
+
+    await expect(prisma.dienstleister.delete({ where: { id: dienstleister.id } })).rejects.toThrow();
+  });
+
+  it("loescht Buchungen mit ihrer Statushistorie (Cascade)", async () => {
+    const kunde = await kundeAnlegen();
+    const veranstaltung = await prisma.veranstaltung.create({ data: { bezeichnung: "Event", kundeId: kunde.id } });
+    const dienstleister = await prisma.dienstleister.create({ data: { firma: "Weg" } });
+    const buchung = await prisma.buchung.create({
+      data: {
+        leistung: "Buffet",
+        veranstaltungId: veranstaltung.id,
+        dienstleisterId: dienstleister.id,
+        statusHistorie: { create: { status: "ANGEFRAGT" } },
+      },
+    });
+
+    await prisma.buchung.delete({ where: { id: buchung.id } });
+    expect(await prisma.buchungStatusEreignis.count()).toBe(0);
   });
 });

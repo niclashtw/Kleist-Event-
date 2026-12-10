@@ -27,6 +27,20 @@
 | 10.12.2026 | Index auf `Veranstaltung.kundeId` | Beschleunigt die Zuordnung der Veranstaltungen zu einem Kunden. |
 | 10.12.2026 | Eigenes Icon (`app/icon.svg`) und einheitliche `.select`-Klasse | Kein 404 auf das Favicon; Dropdowns sehen überall gleich aus. |
 | 10.12.2026 | Seitenleiste ab `lg`, mobil ein einklappbares Menü | Auf Smartphones bleibt genug Platz für den Inhalt. |
+| 10.12.2026 | Gewerke als eigene Tabelle `Gewerk` mit m:n zu `Dienstleister` | Erlaubt Mehrfachauswahl und spätere Erweiterung der Liste ohne Datenverlust; Startliste mit 13 Gewerken. |
+| 10.12.2026 | Zuverlässigkeit als optionales Feld 1–5, `null` = nicht bewertet | Nicht bewertete Dienstleister erhalten keine automatische (schlechte) Bewertung. |
+| 10.12.2026 | Zusätzliches Feld `erfahrungsnotizen` beim Dienstleister | Trennt die numerische Bewertung von freien Beobachtungen. |
+| 10.12.2026 | Buchungsstatus als feste Liste (angefragt, zugesagt, bestätigt, durchgeführt, bezahlt) | Entspricht der SPEC.md; in F-002 sind nur die unverbindlichen Werte angefragt/zugesagt erlaubt. |
+| 10.12.2026 | Neue Anfragen beginnen immer als „angefragt"; Wechsel angefragt↔zugesagt nur über Bearbeiten | Setzt BR01 um: keine verbindliche Buchung vor der Anzahlung; die Zusage bleibt unverbindlich. |
+| 10.12.2026 | Statuswechsel werden in `BuchungStatusEreignis` mit Zeitpunkt gespeichert | Erfüllt die Anforderung der nachvollziehbaren Statushistorie (F-002 schreibt Start- und Zusage-Einträge). |
+| 10.12.2026 | Geplante Kosten als `geplantCent` in Cent; `bestaetigtCent` bleibt bis F-003 leer | Centgenaue Speicherung; unverbindliche Prognose getrennt von verbindlichen Kosten. |
+| 10.12.2026 | Löschsperre für Dienstleister und Veranstaltungen mit Anfragen | Verhindert versehentlichen Datenverlust; konsistent zur Kunden-Löschsperre aus F-001. |
+| 10.12.2026 | `serverExternalPackages` für `better-sqlite3` und den Prisma-Adapter | Das native Modul darf nicht ins Server-Bundle; sonst schlägt der Produktions-Build zur Laufzeit fehl. |
+| 10.12.2026 | Gewerke werden zentral und idempotent initialisiert (`ensureGewerke`, `lib/gewerke.ts`) | Grund: In bestehenden Datenbanken fehlten die Gewerke, weil sie zuvor nur das Seed-Skript anlegte. Fehlende Gewerke werden ergänzt, vorhandene bleiben unverändert, keine Duplikate, kein Datenverlust. |
+| 10.12.2026 | `ensureGewerke` läuft beim Serverstart (`instrumentation.ts`) und beim Laden der Dienstleister-Seiten (`ladeGewerke`) | So sind die Gewerke sowohl in bestehenden als auch in neuen Datenbanken verfügbar – unabhängig von Beispieldaten. Der Seed nutzt dieselbe Funktion. |
+| 10.12.2026 | Zusätzlicher Befehl `npm run db:init` | Erlaubt das nachträgliche, gefahrlose Anlegen fehlender Stammdaten ohne Seed und ohne bestehende Daten zu verändern. |
+| 10.12.2026 | End-to-End-Tests mit Playwright gegen eine isolierte e2e-Datenbank | Echte Browser-Tests decken die Benutzeroberfläche ab (Gewerke-Auswahl, Anfrage, Statuswechsel, Prognose, Suche/Filter); HTTP-Status allein genügt nicht. Start über `npm run e2e`. |
+| 10.12.2026 | e2e-Build über `next build --webpack` (`npm run build:webpack`) | Turbopack bricht in der lokalen Ausführungsumgebung beim Binden eines Hilfsports mit `EPERM` ab; das ist eine Umgebungs-, kein Code-Einschränkung. Die produktive Konfiguration bleibt unverändert. |
 
 ## Designentscheidungen
 
@@ -63,6 +77,40 @@ Die zugehörigen Geschäftsregeln werden erst in späteren Features geprüft:
 Solange diese Regeln fehlen, kann F-001 widersprüchliche Zustände speichern (z. B. Angebot „Abgelehnt“ und
 Veranstaltungsstatus „Bestätigt“). Das ist bewusst so, damit F-001 nicht mehrere Features auf einmal umsetzt;
 F-003 bis F-005 müssen die Prüfungen ergänzen und die Felder entsprechend absichern.
+
+## Annahmen und Entscheidungen zu F-002
+
+- **Gewerke:** normalisierte Tabelle `Gewerk` mit m:n-Beziehung zum Dienstleister. Startliste:
+  Catering, Location, Veranstaltungstechnik, Servicepersonal, Fotografie, Videografie, Dekoration,
+  Floristik, Musik & Entertainment, Moderation, Security, Transport & Logistik, Sonstiges.
+  Die Liste ist über neue Datensätze erweiterbar.
+- **Bewertung:** Zuverlässigkeit ist optional (1–5). `null` bedeutet „nicht bewertet" und wird auch so
+  angezeigt; es entsteht keine automatische Bewertung. Erfahrungsnotizen sind ein separates Freitextfeld.
+- **Status:** Die Buchung kennt die SPEC-Status. F-002 erlaubt ausschließlich die unverbindlichen Werte
+  `ANGEFRAGT` und `ZUGESAGT`. Verbindliche Status (`BESTAETIGT`, `DURCHGEFUEHRT`, `BEZAHLT`) werden
+  serverseitig abgelehnt (BR01). Neue Anfragen starten immer als `ANGEFRAGT`.
+- **Prognose:** „Voraussichtliche/geplante Kosten" sind `geplantCent` und werden als unverbindliche
+  Prognose dargestellt; Summen sind entsprechend gekennzeichnet.
+- **Wiederverwendung:** Ein Dienstleister kann beliebig vielen Veranstaltungen über Buchungen zugeordnet
+  werden (n:m); die Dienstleister-Detailseite zeigt alle Anfragen über Veranstaltungen hinweg.
+- **Abgrenzung:** F-002 legt keine Anzahlung an, bestätigt keine Buchungen und zeigt keine
+  Budgetwarnung (F-003/F-004) und keine Vendor-Cutoff-Überwachung (F-005).
+- **Umgebung:** `next build` läuft standardmäßig mit Turbopack; in der lokalen Sandbox verweigert
+  Turbopack das Binden eines Hilfsports. Der Build und der Laufzeittest wurden daher mit
+  `next build --webpack` bzw. `next start` erfolgreich durchgeführt.
+
+## Nachtrag zu F-002 (Qualitätsprüfung)
+
+- **Ursache fehlender Gewerke:** Die `Gewerk`-Tabelle wurde ausschließlich im Seed befüllt. Da der
+  Seed die vorhandenen F-001-Daten nicht überschreiben darf, blieb sie in bestehenden Datenbanken leer.
+- **Behebung:** `ensureGewerke()` ergänzt fehlende Gewerke idempotent (Upsert über den eindeutigen
+  Namen). Aufruf beim Serverstart und beim Laden der Dienstleister-Formulare; `npm run db:init` als
+  expliziter Weg. Vorhandene Kunden, Veranstaltungen, Dienstleister und Buchungen bleiben unberührt.
+- **Prognose:** Die voraussichtlichen Dienstleisterkosten werden auf der Veranstaltungsdetailseite als
+  eigener, hervorgehobener Block mit „Prognose"-Kennzeichnung dargestellt und ausdrücklich von
+  bestätigten/bezahlten Kosten abgegrenzt. Budgetwarnungen folgen weiterhin erst mit F-004.
+- **Tests:** Ergänzt wurden Tests für die Gewerke-Initialisierung (Idempotenz, kein Datenverlust) und für
+  Suche/Gewerk-Filter sowie zwei Playwright-Browser-Tests für den vollständigen Ablauf.
 
 ## Weitere Entscheidungen
 

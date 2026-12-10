@@ -26,8 +26,12 @@ function formData(fields: Record<string, string>): FormData {
 }
 
 async function leereDatenbank() {
+  await prisma.buchungStatusEreignis.deleteMany();
+  await prisma.buchung.deleteMany();
   await prisma.veranstaltung.deleteMany();
   await prisma.kunde.deleteMany();
+  await prisma.dienstleister.deleteMany();
+  await prisma.gewerk.deleteMany();
 }
 
 describe("Server-Actions fuer Kunden", () => {

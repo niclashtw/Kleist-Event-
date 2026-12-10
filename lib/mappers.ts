@@ -57,3 +57,45 @@ export function veranstaltungToFormState(veranstaltung: {
     },
   };
 }
+
+export function dienstleisterToFormState(dienstleister: {
+  firma: string;
+  ansprechpartner: string | null;
+  telefon: string | null;
+  email: string | null;
+  zuverlaessigkeit: number | null;
+  erfahrungsnotizen: string | null;
+  gewerke: Array<{ id: string }>;
+}): FormState {
+  return {
+    errors: {},
+    values: {
+      firma: dienstleister.firma,
+      ansprechpartner: dienstleister.ansprechpartner ?? "",
+      telefon: dienstleister.telefon ?? "",
+      email: dienstleister.email ?? "",
+      zuverlaessigkeit: dienstleister.zuverlaessigkeit ? String(dienstleister.zuverlaessigkeit) : "",
+      erfahrungsnotizen: dienstleister.erfahrungsnotizen ?? "",
+      gewerke: dienstleister.gewerke.map((gewerk) => gewerk.id).join(","),
+    },
+  };
+}
+
+export function buchungToFormState(buchung: {
+  leistung: string;
+  geplantCent: number | null;
+  status: string;
+  dienstleisterId: string;
+  veranstaltungId: string;
+}): FormState {
+  return {
+    errors: {},
+    values: {
+      leistung: buchung.leistung,
+      geplant: centsToInput(buchung.geplantCent),
+      status: buchung.status,
+      dienstleisterId: buchung.dienstleisterId,
+      veranstaltungId: buchung.veranstaltungId,
+    },
+  };
+}

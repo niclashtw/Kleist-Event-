@@ -38,6 +38,52 @@ export const VERANSTALTUNGSARTEN: Option[] = [
   { value: "Sonstiges", label: "Sonstiges" },
 ];
 
+// Startliste der Gewerke. Die verbindliche Liste liegt in der Tabelle Gewerk und kann
+// dort spaeter erweitert werden; diese Werte dienen nur zum Anlegen (Seed).
+export const GEWERKE_START = [
+  "Catering",
+  "Location",
+  "Veranstaltungstechnik",
+  "Servicepersonal",
+  "Fotografie",
+  "Videografie",
+  "Dekoration",
+  "Floristik",
+  "Musik & Entertainment",
+  "Moderation",
+  "Security",
+  "Transport & Logistik",
+  "Sonstiges",
+];
+
+// Buchungsstatus laut SPEC.md. In F-002 sind nur die unverbindlichen Status erlaubt.
+export const BUCHUNGSSTATUS: Option[] = [
+  { value: "ANGEFRAGT", label: "Angefragt", tone: "neutral" },
+  { value: "ZUGESAGT", label: "Zugesagt", tone: "info" },
+  { value: "BESTAETIGT", label: "Bestätigt", tone: "success" },
+  { value: "DURCHGEFUEHRT", label: "Durchgeführt", tone: "accent" },
+  { value: "BEZAHLT", label: "Bezahlt", tone: "success" },
+];
+
+// Unverbindliche Status: Anfragen und Zusagen. Eine Zusage ist ausdruecklich keine
+// verbindliche Buchung. Verbindliche Buchungen folgen mit F-003 (BR01).
+export const UNVERBINDLICHE_BUCHUNGSSTATUS = ["ANGEFRAGT", "ZUGESAGT"] as const;
+export const VERBINDLICHE_BUCHUNGSSTATUS = ["BESTAETIGT", "DURCHGEFUEHRT", "BEZAHLT"] as const;
+
+export function istUnverbindlich(status: string | null | undefined): boolean {
+  return (UNVERBINDLICHE_BUCHUNGSSTATUS as readonly string[]).includes(status ?? "");
+}
+
+export function unverbindlicheBuchungsstatus(): Option[] {
+  return BUCHUNGSSTATUS.filter((option) => istUnverbindlich(option.value));
+}
+
+export function zuverlaessigkeitLabel(wert: number | null | undefined): string {
+  return wert ? `${wert} von 5` : "Nicht bewertet";
+}
+
+export const ZUVERLAESSIGKEIT_STUFEN = [1, 2, 3, 4, 5] as const;
+
 export function findOption(options: Option[], value: string | null | undefined): Option | undefined {
   return options.find((option) => option.value === value);
 }

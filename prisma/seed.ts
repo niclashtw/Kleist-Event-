@@ -1,10 +1,71 @@
 import "dotenv/config";
 import { prisma } from "../lib/prisma";
+import { ensureGewerke } from "../lib/gewerke";
 
 // Ausschliesslich fiktive Beispieldaten. Keine echten Personen oder Firmen.
 async function main() {
+  await prisma.buchungStatusEreignis.deleteMany();
+  await prisma.buchung.deleteMany();
   await prisma.veranstaltung.deleteMany();
   await prisma.kunde.deleteMany();
+  await prisma.dienstleister.deleteMany();
+  await prisma.gewerk.deleteMany();
+
+  // Gewerke sicherstellen (idempotent) und als Nachschlageliste laden.
+  await ensureGewerke();
+  const gewerke = new Map(
+    (await prisma.gewerk.findMany()).map((gewerk) => [gewerk.name, gewerk.id] as const),
+  );
+  const gewerkIds = (...namen: string[]) => namen.map((name) => ({ id: gewerke.get(name)! }));
+
+  // Fiktive Dienstleister.
+  const tafelwerk = await prisma.dienstleister.create({
+    data: {
+      firma: "Tafelwerk Catering",
+      ansprechpartner: "Nadia Reuter",
+      telefon: "030 555 0410",
+      email: "kontakt@tafelwerk-beispiel.de",
+      zuverlaessigkeit: 5,
+      erfahrungsnotizen: "Immer pünktlich, sehr flexibel bei Sonderkost. Rechnung kommt zuverlässig per E-Mail.",
+      gewerke: { connect: gewerkIds("Catering", "Servicepersonal") },
+    },
+  });
+
+  const lichtwerk = await prisma.dienstleister.create({
+    data: {
+      firma: "Lichtwerk Veranstaltungstechnik",
+      ansprechpartner: "Jonas Kappel",
+      telefon: "040 555 0411",
+      email: "technik@lichtwerk-beispiel.de",
+      zuverlaessigkeit: 4,
+      erfahrungsnotizen: "Sehr gutes Licht, beim Aufbau zeitweise knapp kalkuliert.",
+      gewerke: { connect: gewerkIds("Veranstaltungstechnik", "Musik & Entertainment") },
+    },
+  });
+
+  const auenhof = await prisma.dienstleister.create({
+    data: {
+      firma: "Landgut Auenhof",
+      ansprechpartner: "Frau Ehlers",
+      telefon: "033 555 0412",
+      email: "events@auenhof-beispiel.de",
+      zuverlaessigkeit: 5,
+      erfahrungsnotizen: "Schöne Location, klare Absprachen, gerne wieder.",
+      gewerke: { connect: gewerkIds("Location", "Dekoration") },
+    },
+  });
+
+  const studiolicht = await prisma.dienstleister.create({
+    data: {
+      firma: "Studiolicht Fotografie",
+      ansprechpartner: "Mira Falk",
+      telefon: "030 555 0413",
+      email: "hallo@studiolicht-beispiel.de",
+      zuverlaessigkeit: null,
+      erfahrungsnotizen: "Neu im Verzeichnis, noch nicht bewertet.",
+      gewerke: { connect: gewerkIds("Fotografie", "Videografie") },
+    },
+  });
 
   const nordwind = await prisma.kunde.create({
     data: {
@@ -45,7 +106,7 @@ async function main() {
     },
   });
 
-  await prisma.veranstaltung.create({
+  const jahresauftakt = await prisma.veranstaltung.create({
     data: {
       bezeichnung: "Jahresauftakt 2027",
       art: "Firmenveranstaltung",
@@ -77,7 +138,7 @@ async function main() {
     },
   });
 
-  await prisma.veranstaltung.create({
+  const silberhochzeit = await prisma.veranstaltung.create({
     data: {
       bezeichnung: "Silberhochzeit Brandner",
       art: "Private Feier",
@@ -106,6 +167,51 @@ async function main() {
       anzahlungsstatus: "OFFEN",
       vendorCutoff: new Date("2027-05-22T00:00:00"),
       kundeId: hafenlicht.id,
+    },
+  });
+
+  // Unverbindliche Anfragen (Status ANGERFRAGT/ZUGESAGT). Geplante Kosten als Prognose.
+  await prisma.buchung.create({
+    data: {
+      leistung: "Abendbuffet für 180 Personen",
+      geplantCent: 890000,
+      status: "ZUGESAGT",
+      veranstaltungId: jahresauftakt.id,
+      dienstleisterId: tafelwerk.id,
+      statusHistorie: { create: [{ status: "ANGEFRAGT" }, { status: "ZUGESAGT" }] },
+    },
+  });
+
+  await prisma.buchung.create({
+    data: {
+      leistung: "Licht- und Tontechnik",
+      geplantCent: 420000,
+      status: "ANGEFRAGT",
+      veranstaltungId: jahresauftakt.id,
+      dienstleisterId: lichtwerk.id,
+      statusHistorie: { create: { status: "ANGEFRAGT" } },
+    },
+  });
+
+  await prisma.buchung.create({
+    data: {
+      leistung: "Raum und Deko",
+      geplantCent: 310000,
+      status: "ZUGESAGT",
+      veranstaltungId: silberhochzeit.id,
+      dienstleisterId: auenhof.id,
+      statusHistorie: { create: [{ status: "ANGEFRAGT" }, { status: "ZUGESAGT" }] },
+    },
+  });
+
+  await prisma.buchung.create({
+    data: {
+      leistung: "Hochzeitsreportage",
+      geplantCent: 180000,
+      status: "ANGEFRAGT",
+      veranstaltungId: silberhochzeit.id,
+      dienstleisterId: studiolicht.id,
+      statusHistorie: { create: { status: "ANGEFRAGT" } },
     },
   });
 

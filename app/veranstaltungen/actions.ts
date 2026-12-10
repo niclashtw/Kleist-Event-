@@ -113,7 +113,18 @@ export async function updateVeranstaltung(
 
 export async function deleteVeranstaltung(formData: FormData): Promise<void> {
   const id = read(formData, "id");
-  await prisma.veranstaltung.delete({ where: { id } });
+
+  const anzahlBuchungen = await prisma.buchung.count({ where: { veranstaltungId: id } });
+  if (anzahlBuchungen > 0) {
+    redirect(`/veranstaltungen/${id}?fehler=buchungen`);
+  }
+
+  try {
+    await prisma.veranstaltung.delete({ where: { id } });
+  } catch {
+    redirect(`/veranstaltungen/${id}?fehler=loeschen`);
+  }
+
   revalidatePath("/veranstaltungen");
   revalidatePath("/");
   redirect("/veranstaltungen");

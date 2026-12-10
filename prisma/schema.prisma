@@ -41,6 +41,65 @@ model Veranstaltung {
   geaendertAm          DateTime @updatedAt
   kundeId              String
   kunde                Kunde    @relation(fields: [kundeId], references: [id], onDelete: Restrict)
+  buchungen            Buchung[]
 
   @@index([kundeId])
+}
+
+// Gewerk: nachschlagbare Liste der Dienstleistungsarten (z. B. Catering, Fotografie).
+// Als eigene Tabelle, damit die Liste spaeter erweitert werden kann und Dienstleister
+// mehrere Gewerke anbieten koennen (m:n).
+model Gewerk {
+  id            String         @id @default(cuid())
+  name          String         @unique
+  dienstleister Dienstleister[]
+}
+
+// Dienstleister: zentraler Katalog, wiederverwendbar ueber mehrere Veranstaltungen.
+// zuverlaessigkeit ist optional (1-5); null bedeutet "nicht bewertet".
+model Dienstleister {
+  id                String    @id @default(cuid())
+  firma             String
+  ansprechpartner   String?
+  telefon           String?
+  email             String?
+  zuverlaessigkeit  Int?
+  erfahrungsnotizen String?
+  erstelltAm        DateTime  @default(now())
+  geaendertAm       DateTime  @updatedAt
+  gewerke           Gewerk[]
+  buchungen         Buchung[]
+}
+
+// Buchung: Anfrage/Beauftragung eines Dienstleisters fuer eine Veranstaltung.
+// Unverbindliche Status (ANGEFRAGT, ZUGESAGT) sind in F-002 erlaubt; verbindliche
+// Status folgen mit F-003. Geplante Kosten in Cent (geplantCent).
+model Buchung {
+  id              String                 @id @default(cuid())
+  leistung        String
+  geplantCent     Int?
+  bestaetigtCent  Int?
+  status          String                 @default("ANGEFRAGT")
+  erstelltAm      DateTime               @default(now())
+  geaendertAm     DateTime               @updatedAt
+  veranstaltungId String
+  dienstleisterId String
+  veranstaltung   Veranstaltung          @relation(fields: [veranstaltungId], references: [id], onDelete: Restrict)
+  dienstleister   Dienstleister          @relation(fields: [dienstleisterId], references: [id], onDelete: Restrict)
+  statusHistorie  BuchungStatusEreignis[]
+
+  @@index([veranstaltungId])
+  @@index([dienstleisterId])
+}
+
+// Statushistorie: dokumentiert jeden Statuswechsel mit Zeitpunkt (BR: Nachvollziehbarkeit).
+model BuchungStatusEreignis {
+  id        String   @id @default(cuid())
+  buchungId String
+  status    String
+  zeitpunkt DateTime @default(now())
+  notiz     String?
+  buchung   Buchung  @relation(fields: [buchungId], references: [id], onDelete: Cascade)
+
+  @@index([buchungId])
 }
