@@ -1,0 +1,182 @@
+import { prisma } from "./prisma";
+import type { Prisma } from "./generated/prisma/client";
+
+/**
+ * Fachlogik zur Budgetueberwachung (BR03).
+ *
+ * Auftragswert = Veranstaltungsbudget (dokumentierte Annahme, siehe docs/decisions.md).
+ * Massgeblich fuer Warnung und Freigabe sind ausschliesslich die verbindlich bestaetigten
+ * Buchungskosten. Unverbindliche Anfragen werden getrennt als Prognose gefuehrt.
+ * Durchgefuehrte und bezahlte Buchungen zaehlen weiter zu den verbindlichen Kosten, werden
+ * aber nie zusaetzlich addiert (keine Doppelzaehlung).
+ */
+
+export const BUDGET_WARNSCHWELLE_PROZENT = 85;
+
+// Unverbindliche Kosten: Anfragen und Zusagen.
+export const UNVERBINDLICHE_KOSTEN_STATUS = ["ANGEFRAGT", "ZUGESAGT"] as const;
+// Verbindliche Kosten: bestaetigt, durchgefuehrt, bezahlt.
+export const VERBINDLICHE_KOSTEN_STATUS = ["BESTAETIGT", "DURCHGEFUEHRT", "BEZAHLT"] as const;
+// Bereits bezahlte Dienstleisterkosten (manuell erfasster Status, keine Bank-/Rechnungspruefung).
+export const BEZAHLTE_KOSTEN_STATUS = ["BEZAHLT"] as const;
+
+export type BuchungKosten = {
+  id: string;
+  status: string;
+  geplantCent: number | null;
+  bestaetigtCent: number | null;
+};
+
+export type BudgetStatus = "KEIN_BUDGET" | "GRUEN" | "WARNUNG" | "UEBERSCHRITTEN";
+
+export type BudgetUebersicht = {
+  budgetCent: number | null;
+  /** Geplante Kosten aus unverbindlichen Anfragen (Prognose). */
+  geplantCent: number;
+  /** Verbindlich bestaetigte Kosten (inkl. durchgefuehrt/bezahlt). */
+  verbindlichCent: number;
+  /** Davon bereits bezahlt (Teilmenge von verbindlichCent). */
+  bezahltCent: number;
+  /** Voraussichtliche Gesamtkosten = geplantCent + verbindlichCent. */
+  prognoseCent: number;
+  /** Verbleibendes Budget auf Basis der verbindlichen Kosten. */
+  verbleibendCent: number | null;
+  /** Verbindliche Budgetauslastung in Prozent. */
+  auslastungProzent: number | null;
+  /** Voraussichtliche Auslastung in Prozent (informativ). */
+  prognoseAuslastungProzent: number | null;
+  /** Verbindliche Budgetueberschreitung (max(0, verbindlich - budget)). */
+  ueberschreitungCent: number;
+  /** Prognostizierte Budgetueberschreitung (informativ, max(0, prognose - budget)). */
+  prognoseUeberschreitungCent: number;
+  warnung: boolean;
+  freigabeErforderlich: boolean;
+  status: BudgetStatus;
+};
+
+function istStatusIn(status: string, liste: readonly string[]): boolean {
+  return liste.includes(status);
+}
+
+function summe(buchungen: BuchungKosten[], feld: (buchung: BuchungKosten) => number | null): number {
+  return buchungen.reduce((gesamt, buchung) => {
+    const wert = feld(buchung);
+    // null, NaN und unendliche Werte werden ignoriert, damit keine fehlerhaften Summen entstehen.
+    return Number.isFinite(wert) ? gesamt + (wert as number) : gesamt;
+  }, 0);
+}
+
+/** Ein Budget ist nur gueltig, wenn es vorhanden, endlich und groesser als 0 ist. */
+export function istGueltigesBudget(budgetCent: number | null | undefined): budgetCent is number {
+  return typeof budgetCent === "number" && Number.isFinite(budgetCent) && budgetCent > 0;
+}
+
+/** Leitet aus Budget und Buchungen die vollstaendige Budgetuebersicht ab. */
+export function berechneBudget(
+  budgetCent: number | null | undefined,
+  buchungen: BuchungKosten[],
+): BudgetUebersicht {
+  const geplantCent = summe(
+    buchungen.filter((buchung) => istStatusIn(buchung.status, UNVERBINDLICHE_KOSTEN_STATUS)),
+    (buchung) => buchung.geplantCent,
+  );
+  const verbindlichCent = summe(
+    buchungen.filter((buchung) => istStatusIn(buchung.status, VERBINDLICHE_KOSTEN_STATUS)),
+    (buchung) => buchung.bestaetigtCent,
+  );
+  const bezahltCent = summe(
+    buchungen.filter((buchung) => istStatusIn(buchung.status, BEZAHLTE_KOSTEN_STATUS)),
+    (buchung) => buchung.bestaetigtCent,
+  );
+  const prognoseCent = geplantCent + verbindlichCent;
+
+  const budget = budgetCent ?? null;
+
+  let verbleibendCent: number | null = null;
+  let auslastungProzent: number | null = null;
+  let prognoseAuslastungProzent: number | null = null;
+  let ueberschreitungCent = 0;
+  let prognoseUeberschreitungCent = 0;
+  let warnung = false;
+  let freigabeErforderlich = false;
+
+  if (istGueltigesBudget(budget)) {
+    verbleibendCent = budget - verbindlichCent;
+    auslastungProzent = (verbindlichCent / budget) * 100;
+    prognoseAuslastungProzent = (prognoseCent / budget) * 100;
+    ueberschreitungCent = Math.max(0, verbindlichCent - budget);
+    prognoseUeberschreitungCent = Math.max(0, prognoseCent - budget);
+    // Ganzzahlige Schwellenpruefung vermeidet Rundungsfehler (Warnung ab einschliesslich 85 %).
+    warnung = verbindlichCent * 100 >= budget * BUDGET_WARNSCHWELLE_PROZENT;
+    // Freigabe nur bei echter Ueberschreitung (strikt ueber 100 %); exakt 100 % bleibt frei.
+    freigabeErforderlich = verbindlichCent > budget;
+  }
+
+  let status: BudgetStatus;
+  if (!istGueltigesBudget(budget)) status = "KEIN_BUDGET";
+  else if (freigabeErforderlich) status = "UEBERSCHRITTEN";
+  else if (warnung) status = "WARNUNG";
+  else status = "GRUEN";
+
+  return {
+    budgetCent: budget,
+    geplantCent,
+    verbindlichCent,
+    bezahltCent,
+    prognoseCent,
+    verbleibendCent,
+    auslastungProzent,
+    prognoseAuslastungProzent,
+    ueberschreitungCent,
+    prognoseUeberschreitungCent,
+    warnung,
+    freigabeErforderlich,
+    status,
+  };
+}
+
+/**
+ * Prueft, ob eine zusaetzliche verbindliche Buchung eine freigabepflichtige Ueberschreitung
+ * ausloesen wuerde. Massgeblich sind die bereits verbindlichen Kosten (ohne die neue Buchung).
+ */
+export function freigabeErforderlichFuer(
+  budgetCent: number | null | undefined,
+  verbindlichCent: number,
+  neuerBetragCent: number,
+): boolean {
+  return istGueltigesBudget(budgetCent) && verbindlichCent + neuerBetragCent > budgetCent;
+}
+
+/**
+ * Die prognostizierte Ueberschreitung wird nur zusaetzlich angezeigt, wenn es offene
+ * Anfragen gibt. Ohne offene Anfragen entspricht die Prognose den verbindlichen Kosten und
+ * waere eine Dopplung der bereits angezeigten Ueberschreitung.
+ */
+export function zeigtPrognoseUeberschreitung(uebersicht: BudgetUebersicht): boolean {
+  return uebersicht.prognoseUeberschreitungCent > 0 && uebersicht.geplantCent > 0;
+}
+
+const BUCHUNG_KOSTEN_SELECT = { id: true, status: true, geplantCent: true, bestaetigtCent: true } as const;
+
+/**
+ * Laedt die Budgetuebersicht einer Veranstaltung. `ausserBuchungId` blendet eine Buchung aus,
+ * damit Vorschauen und Freigabepruefungen die gerade bearbeitete Buchung nicht doppelt zaehlen.
+ * `client` erlaubt die Berechnung innerhalb einer laufenden Transaktion (BR03).
+ */
+export async function ladeBudgetuebersicht(
+  veranstaltungId: string,
+  opts: { client?: Prisma.TransactionClient; ausserBuchungId?: string } = {},
+): Promise<BudgetUebersicht> {
+  const client = opts.client ?? prisma;
+  // Sequenziell, damit die Abfragen auch innerhalb einer Transaktion zuverlaessig laufen.
+  const veranstaltung = await client.veranstaltung.findUnique({
+    where: { id: veranstaltungId },
+    select: { budgetCent: true },
+  });
+  const buchungen = await client.buchung.findMany({
+    where: { veranstaltungId, ...(opts.ausserBuchungId ? { id: { not: opts.ausserBuchungId } } : {}) },
+    select: BUCHUNG_KOSTEN_SELECT,
+  });
+
+  return berechneBudget(veranstaltung?.budgetCent ?? null, buchungen);
+}

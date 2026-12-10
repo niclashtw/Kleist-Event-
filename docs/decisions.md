@@ -195,6 +195,57 @@ F-003 bis F-005 müssen die Prüfungen ergänzen und die Felder entsprechend abs
   Solche Einträge sind in der Liste mit „Noch nicht angerechnet“ gekennzeichnet. Die Datumsanzeige erfolgt
   einheitlich als TT.MM.JJJJ.
 
+## Annahmen und Entscheidungen zu F-004
+
+- **Warnschwelle 85 % (inklusive):** Ab genau 85 % verbindlicher Budgetauslastung erscheint eine deutliche
+  Warnung. Maßgeblich sind ausschließlich die verbindlich bestätigten Dienstleisterkosten.
+- **Freigabe erst über 100 % (strikt):** Exakt 100 % ist keine Überschreitung und benötigt keine Freigabe.
+  Nur wenn die verbindlichen Kosten das Budget echte überschreiten (> 100 %), verlangt die Bestätigung eine
+  ausdrückliche Freigabe. Dies folgt der Formulierung „Über 100 %“ in BR03.
+- **Kostenarten ohne Doppelzählung:** Unverbindlich geplante Kosten (Anfragen/Zusagen) werden als Prognose
+  geführt, verbindlich bestätigte Kosten getrennt. Durchgeführte und bezahlte Buchungen zählen weiter zu den
+  verbindlichen Kosten, werden aber nicht zusätzlich addiert. Bezahlte Kosten sind eine Teilmenge der
+  verbindlichen Kosten.
+- **Prognostizierte Überschreitung:** Zusätzlich zur verbindlichen Auslastung wird eine informative
+  Prognose-Überschreitung (offene Anfragen + bestätigte Kosten) angezeigt. Sie löst keine Freigabepflicht aus.
+- **Statuswechsel Durchgeführt/Bezahlt (minimal):** F-004 erlaubt `BESTAETIGT → DURCHGEFUEHRT → BEZAHLT`.
+  Diese reinen Fortschrittswechsel erhöhen die verbindlichen Kosten nicht und lösen daher keine erneute
+  Freigabe aus. Eine vollständige Rechnungs- und Zahlungsverwaltung bleibt F-009. Der Zahlungsstatus „bezahlt“
+  wird in der Oberfläche ausdrücklich als manuell erfasster Status gekennzeichnet (keine Bank-/Rechnungsprüfung).
+- **Freigabe-Dokumentation:** Neue Tabelle `BudgetFreigabe` speichert je Freigabe die verbindliche Summe
+  vorher/nachher, den freigegebenen Betrag, das Budget, die Überschreitung, einen optionalen Begründungstext
+  und den Zeitpunkt.
+- **Erneute Freigabe:** Jede Bestätigung, die die verbindlichen Kosten über das Budget hebt, benötigt eine
+  eigene Freigabe – auch wenn zuvor schon einmal freigegeben wurde.
+- **Atomare Prüfung:** Die maßgebliche Kostensumme wird serverseitig in derselben Datenbanktransaktion
+  berechnet, in der Buchung und Freigabe gespeichert werden. Veraltete Formularwerte oder parallele
+  Änderungen können dadurch keine inkonsistente Freigabe erzeugen.
+- **Budgetsenkung:** Eine nachträgliche Senkung des Budgets hebt bestehende verbindliche Buchungen und
+  bereits erteilte Freigaben nicht auf. Die Seite zeigt die neue Überschreitung; neue Bestätigungen werden
+  erneut geprüft.
+- **Bestätigte Kosten unveränderlich:** Nach der Bestätigung bleiben die bestätigten Kosten unverändert.
+  Nachträge und Änderungen bestätigter Kosten folgen in späteren Features (F-008/F-010).
+- **BR01/BR02 bleiben wirksam:** Eine Budgetfreigabe ersetzt weder die erforderliche Anzahlung noch den
+  Vertragsnachweis. Beide werden weiterhin vor jeder verbindlichen Bestätigung geprüft.
+
+## Nachtrag zu F-004 (Feinschliff nach Praxistest)
+
+- **Kundenüberzahlung:** Übersteigen die erfassten Kundenzahlungen den Auftragswert, erscheint ein informativer
+  Hinweis mit dem überzahlten Betrag. Die Zahlung wird weiterhin erfasst; das Veranstaltungsbudget wird dadurch
+  nicht automatisch erhöht.
+- **Datumsdarstellung:** Alle Datumsangaben werden einheitlich mit vierstelligem Jahr ausgegeben (TT.MM.JJJJ).
+  Ursache der gemeldeten „09.12.26“-Anzeige war ein mit dem Jahr **0026** gespeicherter Datensatz (vermutlich
+  eine versehentlich zweistellig eingegebene Jahreszahl) in Kombination mit `Intl`, das Jahre unter 100 nur
+  zweistellig ausgibt. Die Formatierung erfolgt nun manuell und vierstellig. Bestehende Daten wurden **nicht**
+  verändert. Zusätzlich lehnt die Datumsvalidierung unplausible Jahre (außerhalb 1900–2200) ab, damit der Fehler
+  nicht erneut entsteht.
+- **Fortschrittsbalken:** Die Beschriftung der 85-%-Warnschwelle sitzt direkt unter der Markierung; die
+  Darstellung wurde für mobile Breiten geprüft.
+- **Fehlender Betrag:** Beträgt der fehlende Anzahlungsbetrag 0,00 €, wird er neutral/grün statt rot dargestellt.
+- **Prognose-Überschreitung:** Die informative prognostizierte Überschreitung wird nur angezeigt, wenn es
+  tatsächlich offene Anfragen gibt. Ohne offene Anfragen entspräche sie der bereits angezeigten verbindlichen
+  Überschreitung und wird daher nicht doppelt dargestellt.
+
 ## Weitere Entscheidungen
 
 Weitere fachliche und technische Entscheidungen werden während der Entwicklung mit Datum und Begründung ergänzt.

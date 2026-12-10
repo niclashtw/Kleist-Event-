@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { AlertTriangle } from "lucide-react";
 import { Field } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { BESTAETIGUNGSGRUNDLAGEN, BUCHUNGSSTATUS, optionLabel, unverbindlicheBuchungsstatus } from "@/lib/options";
@@ -11,6 +12,12 @@ type BuchungAction = (state: FormState, formData: FormData) => Promise<FormState
 
 const BESTAETIGT_OPTION = BUCHUNGSSTATUS.find((option) => option.value === "BESTAETIGT");
 
+export type BudgetKontext = {
+  budgetCent: number | null;
+  /** Bisherige verbindliche Kostensumme (ohne die bearbeitete Buchung). */
+  verbindlichCent: number;
+};
+
 export function BuchungForm({
   action,
   initial,
@@ -19,6 +26,7 @@ export function BuchungForm({
   zeigeStatus = false,
   darfBestaetigen = false,
   sperrgrund,
+  budget,
   submitLabel = "Anfrage speichern",
 }: {
   action: BuchungAction;
@@ -28,12 +36,14 @@ export function BuchungForm({
   zeigeStatus?: boolean;
   darfBestaetigen?: boolean;
   sperrgrund?: string | null;
+  budget?: BudgetKontext;
   submitLabel?: string;
 }) {
   const [state, formAction] = useActionState(action, initial);
   const values = state.values;
   const warBestaetigt = initial.values.status === "BESTAETIGT";
   const [status, setStatus] = useState(values.status ?? "ANGEFRAGT");
+  const [bestaetigt, setBestaetigt] = useState(values.bestaetigt || values.geplan || "");
   const [prevState, setPrevState] = useState(state);
   const [formVersion, setFormVersion] = useState(0);
 
@@ -44,12 +54,24 @@ export function BuchungForm({
     setPrevState(state);
     setFormVersion(formVersion + 1);
     setStatus(state.values.status ?? "ANGEFRAGT");
+    setBestaetigt(state.values.bestaetigt || state.values.geplan || "");
   }
 
   const statusOptionen = unverbindlicheBuchungsstatus();
   if ((darfBestaetigen || warBestaetigt) && BESTAETIGT_OPTION) statusOptionen.push(BESTAETIGT_OPTION);
 
   const zeigtBestaetigung = status === "BESTAETIGT" && !warBestaetigt;
+
+  // Live-Vorschau der Budgetauswirkung einer verbindlichen Bestätigung.
+  const bestaetigtCents = parseEuroToCents(bestaetigt);
+  const zusatzCent = bestaetigtCents !== null && !Number.isNaN(bestaetigtCents) && bestaetigtCents > 0 ? bestaetigtCents : 0;
+  const budgetCent = budget?.budgetCent ?? null;
+  const verbindlichBisherCent = budget?.verbindlichCent ?? 0;
+  const neueSummeCent = verbindlichBisherCent + zusatzCent;
+  const ueberschreitungCent =
+    budgetCent != null && budgetCent > 0 ? Math.max(0, neueSummeCent - budgetCent) : 0;
+  const ueberschreitetBudget = ueberschreitungCent > 0;
+  const zeigeFreigabe = ueberschreitetBudget || Boolean(state.errors.freigabe);
 
   return (
     <form key={formVersion} action={formAction} className="flex flex-col gap-6" noValidate>
@@ -149,7 +171,8 @@ export function BuchungForm({
               name="bestaetigt"
               inputMode="decimal"
               className="input tabular-nums"
-              defaultValue={values.bestaetigt ?? values.geplant ?? ""}
+              value={bestaetigt}
+              onChange={(event) => setBestaetigt(event.target.value)}
             />
           </Field>
 
@@ -168,6 +191,62 @@ export function BuchungForm({
               ))}
             </select>
           </Field>
+
+          {budget ? (
+            <div className="rounded-lg border border-line bg-surface/70 p-4 sm:col-span-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted">Auswirkung auf das Budget</p>
+              <dl className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
+                <div className="flex items-center justify-between gap-2 sm:block">
+                  <dt className="text-ink-soft">Bisher verbindlich</dt>
+                  <dd className="tabular-nums text-ink">{formatCents(verbindlichBisherCent)}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-2 sm:block">
+                  <dt className="text-ink-soft">Diese Buchung</dt>
+                  <dd className="tabular-nums text-ink">{formatCents(zusatzCent)}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-2 sm:block">
+                  <dt className="text-ink-soft">Neue verbindliche Summe</dt>
+                  <dd className="font-semibold tabular-nums text-ink">{formatCents(neueSummeCent)}</dd>
+                </div>
+              </dl>
+              {ueberschreitetBudget ? (
+                <p className="mt-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs leading-relaxed text-red-800">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>
+                    <span className="font-semibold">Budgetüberschreitung: {formatCents(ueberschreitungCent)}.</span>{" "}
+                    Diese Buchung überschreitet das Budget. Ohne ausdrückliche Freigabe kann sie nicht verbindlich
+                    gespeichert werden.
+                  </span>
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {zeigeFreigabe ? (
+            <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50/70 p-4 sm:col-span-2">
+              <label className="flex items-start gap-2 text-sm font-medium text-red-900">
+                <input type="checkbox" name="freigabe" className="mt-0.5 h-4 w-4" />
+                <span>Budgetüberschreitung ausdrücklich freigeben</span>
+              </label>
+              {state.errors.freigabe ? (
+                <p className="text-xs font-medium text-red-600" role="alert">
+                  {state.errors.freigabe}
+                </p>
+              ) : null}
+              <div className="flex flex-col">
+                <label htmlFor="freigabeBegruendung" className="label">
+                  Begründung (optional)
+                </label>
+                <textarea
+                  id="freigabeBegruendung"
+                  name="freigabeBegruendung"
+                  rows={2}
+                  className="input"
+                  placeholder="z. B. kurzfristig benötigte Zusatzleistung"
+                />
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
 

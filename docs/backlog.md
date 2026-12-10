@@ -12,7 +12,7 @@ Schrittweise Entwicklung einer Eventmanagement-App auf Grundlage der SPEC.md. Di
 | F-001 | Kunden und Veranstaltungen anlegen, bearbeiten und anzeigen | 1 | fertig | Kunde, Veranstaltung |
 | F-002 | Dienstleister erfassen und unverbindlich für Veranstaltungen anfragen | 1 | fertig | BR01; Dienstleister, Veranstaltung, Buchung |
 | F-003 | Anzahlung erfassen, Buchungen bestätigen und Statuswechsel dokumentieren | 1 | fertig | BR01, BR02; Veranstaltung, Buchung, Dienstleister |
-| F-004 | Veranstaltungskosten überwachen, Budgetwarnungen anzeigen und Überschreitungen freigeben | 1 | offen | BR03; Veranstaltung, Buchung |
+| F-004 | Veranstaltungskosten überwachen, Budgetwarnungen anzeigen und Überschreitungen freigeben | 1 | fertig | BR03; Veranstaltung, Buchung |
 | F-005 | Vendor-Cutoff überwachen und offene Buchungen bearbeiten | 1 | offen | BR04; Veranstaltung, Buchung |
 | F-006 | Veranstaltungsbezogene Aufgaben erstellen und erledigen | 2 | offen | Veranstaltung, Aufgabe |
 | F-007 | Veranstaltungstermine planen und anzeigen | 2 | offen | Veranstaltung, Termin |

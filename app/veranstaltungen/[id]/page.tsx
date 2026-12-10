@@ -3,8 +3,7 @@ import { notFound } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
-  Calculator,
-  CheckCircle2,
+  Info,
   Lock,
   Pencil,
   Plus,
@@ -13,6 +12,7 @@ import {
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { Badge, Card, CardHeader, DetailItem, PageHeader } from "@/components/ui";
+import { BudgetOverview, type BudgetFreigabeEintrag } from "@/components/budget-overview";
 import { DeleteButton } from "@/components/delete-button";
 import { deleteVeranstaltung } from "@/app/veranstaltungen/actions";
 import { deleteAnzahlung } from "@/app/anzahlungen/actions";
@@ -27,6 +27,7 @@ import {
 import { formatCents } from "@/lib/money";
 import { formatDate, formatDateTime, istZukunftsDatum } from "@/lib/format";
 import { berechneAnzahlung, summeAnzahlungenCent } from "@/lib/anzahlung";
+import { berechneBudget } from "@/lib/budget";
 
 export const dynamic = "force-dynamic";
 
@@ -55,6 +56,10 @@ export default async function VeranstaltungDetailPage({
       },
       anzahlungen: { orderBy: [{ eingangAm: "asc" }, { erstelltAm: "asc" }] },
       anzahlungEreignisse: { orderBy: { zeitpunkt: "desc" }, take: 12 },
+      budgetFreigaben: {
+        orderBy: { zeitpunkt: "desc" },
+        include: { buchung: { select: { leistung: true, dienstleister: { select: { firma: true } } } } },
+      },
     },
   });
 
@@ -66,11 +71,19 @@ export default async function VeranstaltungDetailPage({
     (summe, anzahlung) => (istZukunftsDatum(anzahlung.eingangAm, heute) ? summe + anzahlung.betragCent : summe),
     0,
   );
-  const prognoseCent = veranstaltung.buchungen.reduce((summe, buchung) => summe + (buchung.geplantCent ?? 0), 0);
-  const bestaetigtSummeCent = veranstaltung.buchungen.reduce(
-    (summe, buchung) => summe + (buchung.status === "BESTAETIGT" ? buchung.bestaetigtCent ?? 0 : 0),
-    0,
-  );
+  const budget = berechneBudget(veranstaltung.budgetCent, veranstaltung.buchungen);
+  const freigaben: BudgetFreigabeEintrag[] = veranstaltung.budgetFreigaben.map((freigabe) => ({
+    id: freigabe.id,
+    freigegebenCent: freigabe.freigegebenCent,
+    verbindlichVorherCent: freigabe.verbindlichVorherCent,
+    verbindlichNachherCent: freigabe.verbindlichNachherCent,
+    budgetCent: freigabe.budgetCent,
+    ueberschreitungCent: freigabe.ueberschreitungCent,
+    begruendung: freigabe.begruendung,
+    zeitpunkt: freigabe.zeitpunkt,
+    leistung: freigabe.buchung.leistung,
+    dienstleister: freigabe.buchung.dienstleister.firma,
+  }));
   const hatBestaetigte = veranstaltung.buchungen.some((buchung) => buchung.status === "BESTAETIGT");
   const fortschritt =
     uebersicht.erforderlicheCent && uebersicht.erforderlicheCent > 0
@@ -184,6 +197,8 @@ export default async function VeranstaltungDetailPage({
         </Card>
       </div>
 
+      <BudgetOverview uebersicht={budget} freigaben={freigaben} />
+
       <Card className="mt-6 overflow-hidden">
         <CardHeader
           title="Anzahlung"
@@ -207,9 +222,30 @@ export default async function VeranstaltungDetailPage({
             <span className="tabular-nums text-emerald-700">{formatCents(uebersicht.eingegangenCent)}</span>
           </DetailItem>
           <DetailItem label="Fehlender Betrag">
-            <span className="tabular-nums text-accent-strong">{formatCents(uebersicht.fehlendCent)}</span>
+            <span
+              className={
+                uebersicht.fehlendCent === 0
+                  ? "tabular-nums text-emerald-700"
+                  : uebersicht.fehlendCent === null
+                    ? "tabular-nums text-ink-soft"
+                    : "tabular-nums text-accent-strong"
+              }
+            >
+              {formatCents(uebersicht.fehlendCent)}
+            </span>
           </DetailItem>
         </div>
+
+        {uebersicht.ueberzahlungCent > 0 ? (
+          <div className="flex items-start gap-3 border-b border-line bg-sky-50/60 px-5 py-3 text-sm text-sky-900">
+            <Info className="mt-0.5 h-4 w-4 shrink-0" />
+            <p>
+              Die erfassten Kundenzahlungen übersteigen den Auftragswert um{" "}
+              <span className="font-medium tabular-nums">{formatCents(uebersicht.ueberzahlungCent)}</span>. Das
+              Veranstaltungsbudget wird dadurch nicht verändert.
+            </p>
+          </div>
+        ) : null}
 
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line bg-surface-muted/40 px-5 py-4">
           <div className="flex items-center gap-3">
@@ -421,46 +457,6 @@ export default async function VeranstaltungDetailPage({
             </table>
           </div>
         )}
-        {veranstaltung.buchungen.length > 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line bg-accent-soft/50 px-5 py-4">
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent-strong">
-                <Calculator className="h-4 w-4" />
-              </span>
-              <div>
-                <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink">
-                  Voraussichtliche Dienstleisterkosten
-                  <Badge tone="accent">Prognose</Badge>
-                </p>
-                <p className="mt-0.5 text-xs leading-relaxed text-ink-soft">
-                  Unverbindliche Schätzung aus {veranstaltung.buchungen.length}{" "}
-                  {veranstaltung.buchungen.length === 1 ? "Buchung" : "Buchungen"}.
-                </p>
-              </div>
-            </div>
-            <p className="font-display text-2xl font-semibold tabular-nums text-accent-strong">
-              {formatCents(prognoseCent)}
-            </p>
-          </div>
-        ) : null}
-        {bestaetigtSummeCent > 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line bg-emerald-50/60 px-5 py-4">
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                <CheckCircle2 className="h-4 w-4" />
-              </span>
-              <div>
-                <p className="text-sm font-semibold text-ink">Verbindlich bestätigte Dienstleisterkosten</p>
-                <p className="mt-0.5 text-xs leading-relaxed text-ink-soft">
-                  Summe der verbindlich bestätigten Buchungen.
-                </p>
-              </div>
-            </div>
-            <p className="font-display text-2xl font-semibold tabular-nums text-emerald-700">
-              {formatCents(bestaetigtSummeCent)}
-            </p>
-          </div>
-        ) : null}
       </Card>
     </div>
   );

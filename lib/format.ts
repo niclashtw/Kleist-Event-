@@ -1,29 +1,26 @@
-const dateFormatter = new Intl.DateTimeFormat("de-DE", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-});
+function padZahl(wert: number, laenge = 2): string {
+  return String(wert).padStart(laenge, "0");
+}
 
-const dateTimeFormatter = new Intl.DateTimeFormat("de-DE", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
+// Datum und Uhrzeit werden einheitlich mit vierstelligem Jahr ausgegeben (TT.MM.JJJJ).
+// Intl liefert fuer Jahre unter 100 nur zweistellige Werte (z. B. 26 statt 0026); die
+// manuelle Formatierung verhindert diese uneinheitliche Darstellung.
+function formatiereDatum(date: Date): string {
+  return `${padZahl(date.getDate())}.${padZahl(date.getMonth() + 1)}.${padZahl(date.getFullYear(), 4)}`;
+}
 
 export function formatDateTime(value: Date | string | null | undefined): string {
   if (!value) return "—";
   const date = typeof value === "string" ? new Date(value) : value;
   if (Number.isNaN(date.getTime())) return "—";
-  return dateTimeFormatter.format(date);
+  return `${formatiereDatum(date)}, ${padZahl(date.getHours())}:${padZahl(date.getMinutes())}`;
 }
 
 export function formatDate(value: Date | string | null | undefined): string {
   if (!value) return "—";
   const date = typeof value === "string" ? new Date(value) : value;
   if (Number.isNaN(date.getTime())) return "—";
-  return dateFormatter.format(date);
+  return formatiereDatum(date);
 }
 
 /** Wandelt "YYYY-MM-DD" (Eingabefeld) in ein Date um. Leer -> null. */
@@ -44,11 +41,16 @@ export function isValidDateInput(value: string | null | undefined): boolean {
   if (!match) return false;
 
   const [, year, month, day] = match;
+  // Unplausible Jahre (z. B. eine versehentlich zweistellig eingegebene Jahreszahl "0026")
+  // werden abgelehnt, damit keine offensichtlich falschen Datumsangaben gespeichert werden.
+  const jahr = Number(year);
+  if (jahr < 1900 || jahr > 2200) return false;
+
   const date = new Date(`${trimmed}T00:00:00`);
   if (Number.isNaN(date.getTime())) return false;
 
   return (
-    date.getFullYear() === Number(year) &&
+    date.getFullYear() === jahr &&
     date.getMonth() + 1 === Number(month) &&
     date.getDate() === Number(day)
   );

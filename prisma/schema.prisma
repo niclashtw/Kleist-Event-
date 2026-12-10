@@ -44,6 +44,7 @@ model Veranstaltung {
   buchungen            Buchung[]
   anzahlungen          Anzahlung[]
   anzahlungEreignisse  AnzahlungEreignis[]
+  budgetFreigaben      BudgetFreigabe[]
 
   @@index([kundeId])
 }
@@ -93,6 +94,7 @@ model Buchung {
   veranstaltung         Veranstaltung          @relation(fields: [veranstaltungId], references: [id], onDelete: Restrict)
   dienstleister         Dienstleister          @relation(fields: [dienstleisterId], references: [id], onDelete: Restrict)
   statusHistorie        BuchungStatusEreignis[]
+  budgetFreigaben       BudgetFreigabe[]
 
   @@index([veranstaltungId])
   @@index([dienstleisterId])
@@ -140,5 +142,28 @@ model BuchungStatusEreignis {
   notiz     String?
   buchung   Buchung  @relation(fields: [buchungId], references: [id], onDelete: Cascade)
 
+  @@index([buchungId])
+}
+
+// BudgetFreigabe: ausdrueckliche Freigabe einer Budgetueberschreitung durch Sabine (BR03).
+// Wird nur angelegt, wenn eine verbindliche Buchung die Summe der bestaetigten Kosten
+// ueber das Veranstaltungsbudget hebt (> 100 %). Dokumentiert Betraege, Zeitpunkt und
+// optionale Begruendung. Die Betraege werden serverseitig in derselben Transaktion wie die
+// Buchungsbestaetigung berechnet und gespeichert.
+model BudgetFreigabe {
+  id                    String   @id @default(cuid())
+  veranstaltungId       String
+  buchungId             String
+  verbindlichVorherCent Int
+  freigegebenCent       Int
+  verbindlichNachherCent Int
+  budgetCent            Int
+  ueberschreitungCent   Int
+  begruendung           String?
+  zeitpunkt             DateTime @default(now())
+  veranstaltung         Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Cascade)
+  buchung               Buchung      @relation(fields: [buchungId], references: [id], onDelete: Cascade)
+
+  @@index([veranstaltungId])
   @@index([buchungId])
 }

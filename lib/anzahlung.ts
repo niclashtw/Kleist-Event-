@@ -21,6 +21,7 @@ export type AnzahlungsUebersicht = {
   erforderlicheCent: number | null;
   eingegangenCent: number;
   fehlendCent: number | null;
+  ueberzahlungCent: number;
   status: AnzahlungStatus;
   freigegeben: boolean;
   sperrgrund: string | null;
@@ -71,6 +72,12 @@ export function berechneAnzahlung(
 
   const freigegeben = erforderlicheCent !== null && eingegangen >= erforderlicheCent;
   const fehlendCent = erforderlicheCent === null ? null : Math.max(0, erforderlicheCent - eingegangen);
+  // Ueberzahlung: erfasste Zahlungen ueber dem Auftragswert. Rein informativ; das
+  // Veranstaltungsbudget wird dadurch nicht veraendert.
+  const ueberzahlungCent =
+    auftragswertCent !== null && auftragswertCent !== undefined && auftragswertCent > 0
+      ? Math.max(0, eingegangen - auftragswertCent)
+      : 0;
 
   let sperrgrund: string | null = null;
   if (!freigegeben) {
@@ -85,6 +92,7 @@ export function berechneAnzahlung(
     erforderlicheCent,
     eingegangenCent: eingegangen,
     fehlendCent,
+    ueberzahlungCent,
     status,
     freigegeben,
     sperrgrund,

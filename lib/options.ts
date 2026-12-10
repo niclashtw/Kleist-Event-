@@ -78,13 +78,17 @@ export function unverbindlicheBuchungsstatus(): Option[] {
   return BUCHUNGSSTATUS.filter((option) => istUnverbindlich(option.value));
 }
 
-// Erlaubte Buchungsstatus-Wechsel in F-003. DURCHGEFUEHRT und BEZAHLT folgen erst mit
-// F-004; eine einmal verbindliche Bestaetigung bleibt in F-003 bestehen (Absage/Storno
-// ist F-010). Unveraenderte Status sind immer erlaubt (Bearbeiten von Leistung/Kosten).
+// Erlaubte Buchungsstatus-Wechsel. F-004 ergaenzt den reinen Fortschritt einer bereits
+// verbindlichen Buchung (BESTAETIGT -> DURCHGEFUEHRT -> BEZAHLT). Diese Wechsel erhoehen die
+// verbindlichen Kosten nicht und loesen daher keine erneute Budgetfreigabe aus. Eine
+// Rueckstufung oder Absage/Storno ist weiterhin nicht vorgesehen (folgt mit F-010).
+// Unveraenderte Status sind immer erlaubt (Bearbeiten von Leistung/geplanten Kosten).
 export const BUCHUNGSSTATUS_WECHSEL: Record<string, string[]> = {
   ANGEFRAGT: ["ANGEFRAGT", "ZUGESAGT", "BESTAETIGT"],
   ZUGESAGT: ["ANGEFRAGT", "ZUGESAGT", "BESTAETIGT"],
-  BESTAETIGT: ["BESTAETIGT"],
+  BESTAETIGT: ["BESTAETIGT", "DURCHGEFUEHRT"],
+  DURCHGEFUEHRT: ["DURCHGEFUEHRT", "BEZAHLT"],
+  BEZAHLT: ["BEZAHLT"],
 };
 
 export function istStatusWechselErlaubt(von: string, nach: string): boolean {

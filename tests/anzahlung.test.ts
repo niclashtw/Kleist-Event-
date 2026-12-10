@@ -76,3 +76,21 @@ describe("berechneAnzahlung (BR01)", () => {
     expect(uebersicht.sperrgrund).toBeTruthy();
   });
 });
+
+describe("berechneAnzahlung: Kundenueberzahlung", () => {
+  it("weist eine Ueberzahlung ueber dem Auftragswert aus", () => {
+    const uebersicht = berechneAnzahlung(1000000, 1200000);
+    expect(uebersicht.ueberzahlungCent).toBe(200000);
+    expect(uebersicht.freigegeben).toBe(true);
+  });
+
+  it("ist ohne Ueberzahlung 0", () => {
+    expect(berechneAnzahlung(1000000, 1000000).ueberzahlungCent).toBe(0);
+    expect(berechneAnzahlung(1000000, 400000).ueberzahlungCent).toBe(0);
+  });
+
+  it("ist ohne gueltiges Budget 0", () => {
+    expect(berechneAnzahlung(null, 500000).ueberzahlungCent).toBe(0);
+    expect(berechneAnzahlung(0, 500000).ueberzahlungCent).toBe(0);
+  });
+});

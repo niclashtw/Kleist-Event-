@@ -8,6 +8,7 @@ import { BuchungForm } from "@/components/buchung-form";
 import { deleteBuchung, updateBuchung } from "@/app/buchungen/actions";
 import { buchungToFormState } from "@/lib/mappers";
 import { ladeAnzahlungsuebersicht } from "@/lib/anzahlung";
+import { ladeBudgetuebersicht } from "@/lib/budget";
 import { BUCHUNGSSTATUS, optionLabel, optionTone } from "@/lib/options";
 import { formatDateTime } from "@/lib/format";
 
@@ -29,6 +30,7 @@ export default async function BuchungBearbeitenPage({ params }: { params: Promis
   if (!buchung) notFound();
 
   const uebersicht = await ladeAnzahlungsuebersicht(buchung.veranstaltungId);
+  const budget = await ladeBudgetuebersicht(buchung.veranstaltungId, { ausserBuchungId: buchung.id });
 
   return (
     <div>
@@ -61,6 +63,7 @@ export default async function BuchungBearbeitenPage({ params }: { params: Promis
             zeigeStatus
             darfBestaetigen={uebersicht.freigegeben}
             sperrgrund={uebersicht.sperrgrund}
+            budget={{ budgetCent: budget.budgetCent, verbindlichCent: budget.verbindlichCent }}
             submitLabel="Änderungen speichern"
           />
         </Card>

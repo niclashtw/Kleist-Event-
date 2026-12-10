@@ -8,6 +8,18 @@ import { parseEuroToCents } from "@/lib/money";
 import { hasErrors, validateBuchung } from "@/lib/validation";
 import { istBestaetigungsgrundlageErlaubt, istStatusWechselErlaubt } from "@/lib/options";
 import { ladeAnzahlungsuebersicht } from "@/lib/anzahlung";
+import { istGueltigesBudget, ladeBudgetuebersicht } from "@/lib/budget";
+
+// Traegt einen Feldfehler aus der Transaktion nach aussen (z. B. fehlende Budgetfreigabe).
+class BuchungFehler extends Error {
+  constructor(
+    public readonly feld: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "BuchungFehler";
+  }
+}
 
 function readBuchung(formData: FormData): Record<string, string> {
   return {
@@ -18,6 +30,8 @@ function readBuchung(formData: FormData): Record<string, string> {
     status: read(formData, "status") || "ANGEFRAGT",
     bestaetigt: read(formData, "bestaetigt"),
     bestaetigungsgrundlage: read(formData, "bestaetigungsgrundlage"),
+    freigabe: read(formData, "freigabe"),
+    freigabeBegruendung: read(formData, "freigabeBegruendung"),
   };
 }
 
@@ -128,20 +142,86 @@ export async function updateBuchung(id: string, _prev: FormState, formData: Form
     bestaetigtAm = new Date();
   }
 
-  await prisma.buchung.update({
-    where: { id },
-    data: {
-      leistung: values.leistung,
-      geplantCent: geplantCent(values.geplant),
-      status: values.status,
-      dienstleisterId: values.dienstleisterId,
-      ...(wirdBestaetigt ? { bestaetigtCent, bestaetigungsgrundlage, bestaetigtAm } : {}),
-    },
-  });
+  // Nur bei Bedarf verlangt das Formular eine Freigabe; massgeblich ist der Server.
+  const freigabeErteilt = values.freigabe === "on";
+  const freigabeBegruendung = values.freigabeBegruendung.trim() || null;
 
-  // Jeder Statuswechsel wird mit Zeitpunkt in der Historie dokumentiert.
-  if (values.status !== bestehend.status) {
-    await prisma.buchungStatusEreignis.create({ data: { buchungId: id, status: values.status } });
+  try {
+    await prisma.$transaction(async (tx) => {
+      // Frische Werte in derselben Transaktion, damit veraltete Formularwerte oder parallele
+      // Aenderungen keine inkonsistente Budgetfreigabe erzeugen.
+      const aktuell = await tx.buchung.findUnique({ where: { id } });
+      if (!aktuell) throw new BuchungFehler("leistung", "Die Buchung existiert nicht mehr.");
+      if (values.status !== aktuell.status && !istStatusWechselErlaubt(aktuell.status, values.status)) {
+        throw new BuchungFehler("status", "Dieser Statuswechsel ist nicht zulässig.");
+      }
+
+      const jetztBestaetigen = values.status === "BESTAETIGT" && aktuell.status !== "BESTAETIGT";
+
+      if (jetztBestaetigen) {
+        // BR03: die massgebliche Kostensumme innerhalb derselben Transaktion berechnen.
+        const budget = await ladeBudgetuebersicht(aktuell.veranstaltungId, { client: tx, ausserBuchungId: id });
+        const verbindlichNachherCent = budget.verbindlichCent + (bestaetigtCent ?? 0);
+        const benoetigtFreigabe =
+          istGueltigesBudget(budget.budgetCent) && verbindlichNachherCent > budget.budgetCent;
+
+        if (benoetigtFreigabe && !freigabeErteilt) {
+          throw new BuchungFehler(
+            "freigabe",
+            "Diese Buchung würde das Budget überschreiten. Bitte die Überschreitung ausdrücklich freigeben.",
+          );
+        }
+
+        await tx.buchung.update({
+          where: { id },
+          data: {
+            leistung: values.leistung,
+            geplantCent: geplantCent(values.geplant),
+            status: values.status,
+            dienstleisterId: values.dienstleisterId,
+            bestaetigtCent,
+            bestaetigungsgrundlage,
+            bestaetigtAm,
+          },
+        });
+
+        if (benoetigtFreigabe && istGueltigesBudget(budget.budgetCent)) {
+          await tx.budgetFreigabe.create({
+            data: {
+              veranstaltungId: aktuell.veranstaltungId,
+              buchungId: id,
+              verbindlichVorherCent: budget.verbindlichCent,
+              freigegebenCent: bestaetigtCent ?? 0,
+              verbindlichNachherCent,
+              budgetCent: budget.budgetCent,
+              ueberschreitungCent: verbindlichNachherCent - budget.budgetCent,
+              begruendung: freigabeBegruendung,
+            },
+          });
+        }
+      } else {
+        await tx.buchung.update({
+          where: { id },
+          data: {
+            leistung: values.leistung,
+            geplantCent: geplantCent(values.geplant),
+            status: values.status,
+            dienstleisterId: values.dienstleisterId,
+          },
+        });
+      }
+
+      // Jeder Statuswechsel wird mit Zeitpunkt in der Historie dokumentiert.
+      if (values.status !== aktuell.status) {
+        await tx.buchungStatusEreignis.create({ data: { buchungId: id, status: values.status } });
+      }
+    });
+  } catch (error) {
+    if (error instanceof BuchungFehler) {
+      errors[error.feld] = error.message;
+      return { errors, values };
+    }
+    throw error;
   }
 
   revalidatePath(`/veranstaltungen/${bestehend.veranstaltungId}`);
