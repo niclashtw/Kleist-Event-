@@ -9,7 +9,7 @@ Schrittweise Entwicklung einer Eventmanagement-App auf Grundlage der SPEC.md. Di
 
 | ID | Name | Phase | Status | BR/Entitäten |
 |---|---|---|---|---|
-| F-001 | Kunden und Veranstaltungen anlegen, bearbeiten und anzeigen | 1 | offen | Kunde, Veranstaltung |
+| F-001 | Kunden und Veranstaltungen anlegen, bearbeiten und anzeigen | 1 | fertig | Kunde, Veranstaltung |
 | F-002 | Dienstleister erfassen und unverbindlich für Veranstaltungen anfragen | 1 | offen | BR01; Dienstleister, Veranstaltung, Buchung |
 | F-003 | Anzahlung erfassen, Buchungen bestätigen und Statuswechsel dokumentieren | 1 | offen | BR01, BR02; Veranstaltung, Buchung, Dienstleister |
 | F-004 | Veranstaltungskosten überwachen, Budgetwarnungen anzeigen und Überschreitungen freigeben | 1 | offen | BR03; Veranstaltung, Buchung |

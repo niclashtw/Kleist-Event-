@@ -1,0 +1,46 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// Kunde: Auftraggeber einer oder mehrerer Veranstaltungen.
+model Kunde {
+  id                String          @id @default(cuid())
+  name              String
+  ansprechpartner   String?
+  kundentyp         String          @default("Firma")
+  telefon           String?
+  email             String?
+  stammkunde        Boolean         @default(false)
+  praeferenzen      String?
+  erfahrungsnotizen String?
+  erstelltAm        DateTime        @default(now())
+  geaendertAm       DateTime        @updatedAt
+  veranstaltungen   Veranstaltung[]
+}
+
+// Veranstaltung: gehoert zu genau einem Kunden.
+// Geldbetraege werden ganzzahlig in Cent gespeichert (budgetCent), um Rundungsfehler zu vermeiden.
+model Veranstaltung {
+  id                   String   @id @default(cuid())
+  bezeichnung          String
+  art                  String?
+  datum                DateTime?
+  ort                  String?
+  teilnehmerzahl       Int?
+  budgetCent           Int?
+  angebotsstatus       String   @default("OFFEN")
+  veranstaltungsstatus String   @default("GEPLANT")
+  anzahlungsstatus     String   @default("OFFEN")
+  vendorCutoff         DateTime?
+  erstelltAm           DateTime @default(now())
+  geaendertAm          DateTime @updatedAt
+  kundeId              String
+  kunde                Kunde    @relation(fields: [kundeId], references: [id], onDelete: Restrict)
+
+  @@index([kundeId])
+}
