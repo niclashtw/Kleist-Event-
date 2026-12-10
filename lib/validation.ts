@@ -224,3 +224,43 @@ export function validateRisikoakzeptanz(input: RisikoakzeptanzInput): Errors {
 
   return errors;
 }
+
+export const AUFGABE_BEZEICHNUNG_MAX = 200;
+export const AUFGABE_BESCHREIBUNG_MAX = 2000;
+
+export type AufgabeInput = {
+  bezeichnung: string;
+  beschreibung: string;
+  faelligkeit: string;
+  veranstaltungId: string;
+};
+
+/**
+ * Validiert eine Aufgabe: Pflichtbezeichnung (nicht leer, begrenzte Laenge), optionale
+ * Beschreibung und ein optionales, aber gueltiges Faelligkeitsdatum. Ob die Veranstaltung
+ * existiert, prueft die Server-Action (Datenbankzugriff).
+ */
+export function validateAufgabe(input: AufgabeInput): Errors {
+  const errors: Errors = {};
+
+  const bezeichnung = input.bezeichnung.trim();
+  if (!bezeichnung) {
+    errors.bezeichnung = "Bitte eine Aufgabenbezeichnung angeben.";
+  } else if (bezeichnung.length > AUFGABE_BEZEICHNUNG_MAX) {
+    errors.bezeichnung = `Die Bezeichnung darf höchstens ${AUFGABE_BEZEICHNUNG_MAX} Zeichen enthalten.`;
+  }
+
+  if (input.beschreibung.trim().length > AUFGABE_BESCHREIBUNG_MAX) {
+    errors.beschreibung = `Die Beschreibung darf höchstens ${AUFGABE_BESCHREIBUNG_MAX} Zeichen enthalten.`;
+  }
+
+  if (input.faelligkeit.trim() && !isValidDateInput(input.faelligkeit)) {
+    errors.faelligkeit = "Bitte ein gültiges Fälligkeitsdatum wählen.";
+  }
+
+  if (!input.veranstaltungId.trim()) {
+    errors.veranstaltungId = "Bitte eine Veranstaltung auswählen.";
+  }
+
+  return errors;
+}

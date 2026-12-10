@@ -336,6 +336,44 @@ F-003 bis F-005 müssen die Prüfungen ergänzen und die Felder entsprechend abs
 - **Implementierungsentscheidung (nicht SPEC-vorgegeben):** Die Zuordnung der Statuswerte zu den
   Kennzahlen ist nicht ausdruecklich in der SPEC.md geregelt und daher eine dokumentierte Annahme.
 
+## F-006 – Veranstaltungsbezogene Aufgabenverwaltung
+
+- **Einfacher Erledigungsstatus:** Aufgaben kennen nur „Offen" und „Erledigt" (Boolean
+  `erledigt`). Die SPEC.md nennt „Erledigungsstatus", lässt die genauen Werte aber ausdrücklich
+  offen; ein zweiter Status wäre unnötige Komplexität. Beim Erledigen wird `erledigtAm`
+  gespeichert, beim Wiederöffnen auf `null` gesetzt. Erneutes Erledigen überschreibt einen
+  bestehenden Erledigungszeitpunkt nicht (idempotent, keine widersprüchlichen Zustände).
+- **Optionales Fälligkeitsdatum:** `faelligkeit` ist optional (SPEC-Attribut „Frist"). Es dient
+  als einfaches Dringlichkeitsmaß; ein Datum nach dem Veranstaltungsdatum ist zulässig, weil auch
+  nach einer Veranstaltung noch Aufgaben entstehen (z. B. Nachbereitung).
+- **7-Tage-Grenze:** „Demnächst fällig" gilt für 1–7 Kalendertage; danach „Später". Kategorien:
+  Überfällig, Heute fällig, Demnächst fällig, Später fällig, Ohne Fälligkeit, Erledigt. Eine heute
+  fällige Aufgabe gilt nicht als überfällig; erledigte Aufgaben werden nie als überfällig geführt.
+  Datumsvergleiche nutzen die bestehende Europe/Berlin-Kalenderlogik aus F-005.
+- **Verzicht auf Prioritäten:** Es gibt bewusst kein Prioritätsfeld, auch nicht vorsorglich. Die
+  Fälligkeit übernimmt die Priorisierung. Standard-Sortierung: überfällig → heute → demnächst →
+  später → ohne Fälligkeit → erledigt; innerhalb einer Kategorie stabil nach Fälligkeit, dann
+  Erstellungszeitpunkt.
+- **Zentrale Aufgabenübersicht (Implementierungsvorschlag, nicht SPEC-vorgegeben):** Eigener
+  Navigationspunkt „Aufgaben" mit Kennzahlen, Filtern (offen/überfällig/heute/erledigt), Filter
+  nach Veranstaltung, Suche im Titel, sichtbarer Zuordnung zur Veranstaltung und Direktlink.
+  Die Kennzahlen beschreiben den gesamten aktiven Aufgabenbestand, nicht die gefilterte Liste.
+- **Kein Dashboard-Bereich und keine automatischen Aufgaben:** Das Dashboard bleibt unverändert;
+  aus Budget- oder Vendor-Cutoff-Warnungen werden keine Aufgaben erzeugt. Aufgaben lösen keine
+  fachlichen Statuswechsel aus und umgehen keine Business Rules.
+- **Löschschutz:** `Aufgabe.veranstaltung` nutzt `onDelete: Restrict`. Eine Veranstaltung mit
+  erfassten Aufgaben kann nicht gelöscht werden (verständliche deutsche Fehlermeldung, analog zum
+  bestehenden Buchungsschutz). Einzelne Aufgaben dürfen nach ausdrücklicher Bestätigung gelöscht
+  werden. Eine Veranstaltungsabsage ist keine Löschung und wird durch Aufgaben nicht blockiert.
+- **Behandlung besonderer Veranstaltungsstatus:** Keine automatische Löschung/Erledigung von
+  Aufgaben bei Statuswechsel. `GEPLANT`/`BESTAETIGT`/`DURCHGEFUEHRT`: offene Aufgaben erscheinen in
+  der regulären Übersicht. `ABGESAGT` sowie `GEPLANT` mit abgelehntem Angebot: offene Aufgaben
+  werden aus der Standardansicht herausgenommen, bleiben aber über einen Filter erreichbar; ein
+  sichtbarer Hinweis zählt sie und verlinkt sie. Auf der Detailseite bleiben alle Aufgaben
+  unabhängig vom Status sichtbar und bearbeitbar. Wird eine Veranstaltung wieder aktiv, erscheinen
+  ihre offenen Aufgaben automatisch wieder in der regulären Übersicht.
+- **Migration:** Additive Migration `20261210215929_add_aufgabe`; bestehende Daten bleiben erhalten.
+
 ## Weitere Entscheidungen
 
 Weitere fachliche und technische Entscheidungen werden während der Entwicklung mit Datum und Begründung ergänzt.

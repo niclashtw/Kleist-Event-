@@ -30,6 +30,7 @@ import { berechneAnzahlung, summeAnzahlungenCent } from "@/lib/anzahlung";
 import { berechneBudget } from "@/lib/budget";
 import { berechneVendorCutoffUebersicht } from "@/lib/cutoff";
 import { VendorCutoffOverview } from "@/components/vendor-cutoff-overview";
+import { AufgabenDetailBereich } from "@/components/aufgaben-detail-bereich";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +59,7 @@ export default async function VeranstaltungDetailPage({
       },
       anzahlungen: { orderBy: [{ eingangAm: "asc" }, { erstelltAm: "asc" }] },
       anzahlungEreignisse: { orderBy: { zeitpunkt: "desc" }, take: 12 },
+      aufgaben: { orderBy: { erstelltAm: "asc" } },
       budgetFreigaben: {
         orderBy: { zeitpunkt: "desc" },
         include: { buchung: { select: { leistung: true, dienstleister: { select: { firma: true } } } } },
@@ -145,6 +147,16 @@ export default async function VeranstaltungDetailPage({
           <p>
             Diese Veranstaltung hat bereits Dienstleisterbuchungen und kann deshalb nicht gelöscht werden. Bitte
             entfernen Sie zuerst die zugehörigen Buchungen.
+          </p>
+        </div>
+      ) : null}
+
+      {fehler === "aufgaben" ? (
+        <div className="mb-6 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            Diese Veranstaltung hat erfasste Aufgaben und kann deshalb nicht gelöscht werden. Bitte löschen Sie zuerst
+            die zugehörigen Aufgaben.
           </p>
         </div>
       ) : null}
@@ -400,6 +412,12 @@ export default async function VeranstaltungDetailPage({
           </div>
         ) : null}
       </Card>
+
+      <AufgabenDetailBereich
+        veranstaltungId={veranstaltung.id}
+        veranstaltungBezeichnung={veranstaltung.bezeichnung}
+        aufgaben={veranstaltung.aufgaben}
+      />
 
       <Card className="mt-6 overflow-hidden">
         <CardHeader

@@ -31,6 +31,7 @@ async function leereDatenbank() {
   await prisma.anzahlung.deleteMany();
   await prisma.buchungStatusEreignis.deleteMany();
   await prisma.buchung.deleteMany();
+  await prisma.aufgabe.deleteMany();
   await prisma.veranstaltung.deleteMany();
   await prisma.kunde.deleteMany();
   await prisma.dienstleister.deleteMany();

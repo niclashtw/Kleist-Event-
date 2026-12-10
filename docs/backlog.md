@@ -14,7 +14,7 @@ Schrittweise Entwicklung einer Eventmanagement-App auf Grundlage der SPEC.md. Di
 | F-003 | Anzahlung erfassen, Buchungen bestätigen und Statuswechsel dokumentieren | 1 | fertig | BR01, BR02; Veranstaltung, Buchung, Dienstleister |
 | F-004 | Veranstaltungskosten überwachen, Budgetwarnungen anzeigen und Überschreitungen freigeben | 1 | fertig | BR03; Veranstaltung, Buchung |
 | F-005 | Vendor-Cutoff überwachen und offene Buchungen bearbeiten | 1 | fertig | BR04; Veranstaltung, Buchung |
-| F-006 | Veranstaltungsbezogene Aufgaben erstellen und erledigen | 2 | offen | Veranstaltung, Aufgabe |
+| F-006 | Veranstaltungsbezogene Aufgaben erstellen und erledigen | 2 | fertig | Veranstaltung, Aufgabe |
 | F-007 | Veranstaltungstermine planen und anzeigen | 2 | offen | Veranstaltung, Termin |
 | F-008 | Verträge, Nachträge und Stornobedingungen verwalten | 3 | offen | BR02; Buchung, Vertrag |
 | F-009 | Kunden- und Dienstleisterrechnungen sowie Zahlungen verwalten | 3 | offen | BR01, BR05; Veranstaltung, Buchung, Rechnung |

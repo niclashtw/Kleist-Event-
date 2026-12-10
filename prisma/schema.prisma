@@ -46,8 +46,30 @@ model Veranstaltung {
   anzahlungEreignisse  AnzahlungEreignis[]
   budgetFreigaben      BudgetFreigabe[]
   risikoakzeptanzen    Risikoakzeptanz[]
+  aufgaben             Aufgabe[]
 
   @@index([kundeId])
+}
+
+// Aufgabe: veranstaltungsbezogene organisatorische Taetigkeit ("Offen" oder "Erledigt").
+// Jede Aufgabe gehoert zwingend zu genau einer Veranstaltung. Der Erledigungsstatus ist
+// bewusst ein einfacher Boolean; ein optionales Faelligkeitsdatum dient als Dringlichkeitsmass.
+// Es gibt bewusst kein Prioritaetsfeld. Aufgaben sind unabhaengig vom Veranstaltungsstatus und
+// loesen keine fachlichen Statuswechsel aus. onDelete: Restrict schuetzt eine Veranstaltung mit
+// vorhandenen Aufgaben vor versehentlichem Loeschen (verstaendliche Fehlermeldung in der UI).
+model Aufgabe {
+  id              String    @id @default(cuid())
+  bezeichnung     String
+  beschreibung    String?
+  erledigt        Boolean   @default(false)
+  erledigtAm      DateTime?
+  faelligkeit     DateTime?
+  erstelltAm      DateTime  @default(now())
+  geaendertAm     DateTime  @updatedAt
+  veranstaltungId String
+  veranstaltung   Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Restrict)
+
+  @@index([veranstaltungId])
 }
 
 // Gewerk: nachschlagbare Liste der Dienstleistungsarten (z. B. Catering, Fotografie).
