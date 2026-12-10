@@ -1,5 +1,5 @@
 import { parseEuroToCents } from "./money";
-import { isValidDateInput, istZukunftsDatum, parseDateInput } from "./format";
+import { isValidDateInput, istZukunftsDatum } from "./format";
 import {
   ANGEBOTSSTATUS,
   ANZAHLUNGSSTATUS,
@@ -44,7 +44,6 @@ export type VeranstaltungInput = {
   angebotsstatus: string;
   veranstaltungsstatus: string;
   anzahlungsstatus: string;
-  vendorCutoff: string;
 };
 
 export function validateVeranstaltung(input: VeranstaltungInput): Errors {
@@ -60,18 +59,6 @@ export function validateVeranstaltung(input: VeranstaltungInput): Errors {
 
   if (input.datum.trim() && !isValidDateInput(input.datum)) {
     errors.datum = "Bitte ein gültiges Datum wählen.";
-  }
-
-  if (input.vendorCutoff.trim() && !isValidDateInput(input.vendorCutoff)) {
-    errors.vendorCutoff = "Bitte ein gültiges Datum wählen.";
-  }
-
-  if (!errors.datum && !errors.vendorCutoff && input.datum.trim() && input.vendorCutoff.trim()) {
-    const datum = parseDateInput(input.datum);
-    const cutoff = parseDateInput(input.vendorCutoff);
-    if (datum && cutoff && cutoff > datum) {
-      errors.vendorCutoff = "Der Vendor-Cutoff muss vor dem Veranstaltungsdatum liegen.";
-    }
   }
 
   if (input.teilnehmerzahl.trim()) {
@@ -209,6 +196,30 @@ export function validateAnzahlung(input: AnzahlungInput, heute: Date = new Date(
     errors.eingangAm = "Bitte ein gültiges Datum wählen.";
   } else if (istZukunftsDatum(input.eingangAm, heute)) {
     errors.eingangAm = "Der Zahlungseingang darf nicht in der Zukunft liegen. Bitte ein Datum bis heute wählen.";
+  }
+
+  return errors;
+}
+
+export type RisikoakzeptanzInput = {
+  bestaetigung: string;
+  begruendung: string;
+};
+
+/**
+ * Prueft die bewusste Risikoakzeptanz: ausdrueckliche Bestaetigung und eine kurze,
+ * verpflichtende Begruendung. Die Buchung selbst bleibt unverbindlich.
+ */
+export function validateRisikoakzeptanz(input: RisikoakzeptanzInput): Errors {
+  const errors: Errors = {};
+
+  if (input.bestaetigung !== "on") {
+    errors.bestaetigung = "Bitte die bewusste Risikoakzeptanz ausdrücklich bestätigen.";
+  }
+
+  const begruendung = input.begruendung.trim();
+  if (begruendung.length < 3) {
+    errors.begruendung = "Bitte eine kurze Begründung angeben (mindestens 3 Zeichen).";
   }
 
   return errors;

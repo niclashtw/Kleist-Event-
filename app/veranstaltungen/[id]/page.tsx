@@ -28,6 +28,8 @@ import { formatCents } from "@/lib/money";
 import { formatDate, formatDateTime, istZukunftsDatum } from "@/lib/format";
 import { berechneAnzahlung, summeAnzahlungenCent } from "@/lib/anzahlung";
 import { berechneBudget } from "@/lib/budget";
+import { berechneVendorCutoffUebersicht } from "@/lib/cutoff";
+import { VendorCutoffOverview } from "@/components/vendor-cutoff-overview";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +62,7 @@ export default async function VeranstaltungDetailPage({
         orderBy: { zeitpunkt: "desc" },
         include: { buchung: { select: { leistung: true, dienstleister: { select: { firma: true } } } } },
       },
+      risikoakzeptanzen: { orderBy: { zeitpunkt: "desc" } },
     },
   });
 
@@ -72,6 +75,12 @@ export default async function VeranstaltungDetailPage({
     0,
   );
   const budget = berechneBudget(veranstaltung.budgetCent, veranstaltung.buchungen);
+  const cutoffUebersicht = berechneVendorCutoffUebersicht({
+    datum: veranstaltung.datum,
+    veranstaltungsstatus: veranstaltung.veranstaltungsstatus,
+    buchungen: veranstaltung.buchungen,
+    akzeptanzen: veranstaltung.risikoakzeptanzen,
+  });
   const freigaben: BudgetFreigabeEintrag[] = veranstaltung.budgetFreigaben.map((freigabe) => ({
     id: freigabe.id,
     freigegebenCent: freigabe.freigegebenCent,
@@ -196,6 +205,12 @@ export default async function VeranstaltungDetailPage({
           </div>
         </Card>
       </div>
+
+      <VendorCutoffOverview
+        veranstaltungId={veranstaltung.id}
+        datum={veranstaltung.datum}
+        uebersicht={cutoffUebersicht}
+      />
 
       <BudgetOverview uebersicht={budget} freigaben={freigaben} />
 

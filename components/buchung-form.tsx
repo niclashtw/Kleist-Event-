@@ -78,7 +78,14 @@ export function BuchungForm({
       <input type="hidden" name="veranstaltungId" value={veranstaltungId} />
 
       <div className="grid gap-5 sm:grid-cols-2">
-        <Field label="Dienstleister" htmlFor="dienstleisterId" required error={state.errors.dienstleisterId} className="sm:col-span-2">
+        <Field
+          label="Dienstleister"
+          htmlFor="dienstleisterId"
+          required
+          error={state.errors.dienstleisterId}
+          hint="Beim Wechsel des Dienstleisters startet die Buchung wieder als „Angefragt“."
+          className="sm:col-span-2"
+        >
           <select
             id="dienstleisterId"
             name="dienstleisterId"

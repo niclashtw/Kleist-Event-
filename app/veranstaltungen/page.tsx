@@ -6,6 +6,8 @@ import { Badge, Card, EmptyState, PageHeader } from "@/components/ui";
 import { VERANSTALTUNGSSTATUS, optionLabel, optionTone } from "@/lib/options";
 import { formatCents } from "@/lib/money";
 import { formatDate } from "@/lib/format";
+import { ladeVendorCutoffUebersichten } from "@/lib/cutoff";
+import { VendorCutoffBadge } from "@/components/vendor-cutoff-overview";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +18,7 @@ export default async function VeranstaltungenPage() {
     orderBy: [{ datum: "asc" }, { erstelltAm: "desc" }],
     include: { kunde: true },
   });
+  const cutoffs = await ladeVendorCutoffUebersichten(veranstaltungen.map((veranstaltung) => veranstaltung.id));
 
   return (
     <div>
@@ -51,6 +54,7 @@ export default async function VeranstaltungenPage() {
                   <th className="px-5 py-3 font-medium">Veranstaltung</th>
                   <th className="px-5 py-3 font-medium">Kunde</th>
                   <th className="px-5 py-3 font-medium">Datum</th>
+                  <th className="px-5 py-3 font-medium">Buchungsfrist</th>
                   <th className="px-5 py-3 font-medium">Ort</th>
                   <th className="px-5 py-3 font-medium">Status</th>
                   <th className="px-5 py-3 text-right font-medium">Budget</th>
@@ -67,6 +71,13 @@ export default async function VeranstaltungenPage() {
                     </td>
                     <td className="px-5 py-3.5 text-ink-soft">{veranstaltung.kunde.name}</td>
                     <td className="px-5 py-3.5 tabular-nums text-ink-soft">{formatDate(veranstaltung.datum)}</td>
+                    <td className="px-5 py-3.5">
+                      {cutoffs.get(veranstaltung.id) ? (
+                        <VendorCutoffBadge uebersicht={cutoffs.get(veranstaltung.id)!} />
+                      ) : (
+                        "—"
+                      )}
+                    </td>
                     <td className="px-5 py-3.5 text-ink-soft">{veranstaltung.ort ?? "—"}</td>
                     <td className="px-5 py-3.5">
                       <Badge tone={optionTone(VERANSTALTUNGSSTATUS, veranstaltung.veranstaltungsstatus)}>

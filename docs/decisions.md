@@ -246,6 +246,96 @@ F-003 bis F-005 müssen die Prüfungen ergänzen und die Felder entsprechend abs
   tatsächlich offene Anfragen gibt. Ohne offene Anfragen entspräche sie der bereits angezeigten verbindlichen
   Überschreitung und wird daher nicht doppelt dargestellt.
 
+## Entscheidungen zu F-005 (Vendor-Cutoff und offene Dienstleisterbuchungen)
+
+- **Vendor-Cutoff automatisch:** Der Cutoff liegt immer exakt 21 Kalendertage vor dem
+  Veranstaltungsdatum und wird ausschliesslich daraus berechnet. Das manuelle Feld wurde
+  aus dem Formular entfernt; bei einer Datumsaenderung wird der Cutoff neu berechnet.
+- **Vorwarnfrist 7 Kalendertage (Projektentscheidung):** Ab sieben verbleibenden Kalendertagen
+  bis zum Cutoff erscheint die Warnung „Buchungsfrist nähert sich“. Die SPEC.md laesst die Frage
+  „Wann genau vor dem Vendor-Cutoff soll gewarnt werden?“ ausdruecklich offen; die Zahl 7 ist
+  daher **keine ausdruecklich erhobene Kundenanforderung**, sondern eine dokumentierte
+  Projektentscheidung und kann vom Auftraggeber angepasst werden.
+- **Cutoff-Tag:** Der Cutoff-Tag selbst gilt noch nicht als ueberschritten (verbleibende Tage = 0,
+  Status „Buchungsfrist heute erreicht“). Erst danach greift „Buchungsfrist überschritten“.
+- **Keine Buchungssperre:** Der Cutoff ist eine Frist zur Ueberwachung. Verbindliche Buchungen
+  bleiben auch nach Fristablauf moeglich; die Regeln BR01 (Anzahlung), BR02 (Vertragsnachweis)
+  und BR03 (Budget/Freigabe) werden dadurch nicht umgangen.
+- **Inaktive Veranstaltungen:** Abgesagte, abgeschlossene und vergangene Veranstaltungen loesen
+  keine aktive Fristwarnung aus (Status „Keine Fristueberwachung“).
+- **Veranstaltungen ohne Dienstleister:** Werden ausdruecklich nicht als „fertig“ dargestellt
+  (Status „Keine Dienstleister erfasst“). Es wird nur beurteilt, was tatsaechlich erfasst ist.
+- **Warnlogik:** Offen = angefragt/zugesagt, verbindlich = bestaetigt/durchgefuehrt/bezahlt.
+  Durchgefuehrte und bezahlte Buchungen zaehlen nicht als offen. Bei gemischten Buchungen bleibt
+  jede offene Buchung ohne gueltige Akzeptanz aktiver Handlungsbedarf.
+- **Risikoakzeptanz (neue Tabelle `Risikoakzeptanz`):** Bewusste Entscheidung je offener Buchung
+  mit ausdruecklicher Bestaetigung und kurzer Pflichtbegruendung. Die Buchung bleibt unverbindlich;
+  der offene Status und das Restrisiko bleiben sichtbar. Auch wenn alle offenen Buchungen
+  risikoakzeptiert sind, erscheint **kein gruener Fertig-Status**, sondern ein Warnhinweis.
+- **Gueltigkeit der Risikoakzeptanz:** Sie verliert ihre Gueltigkeit, wenn die Buchung seither
+  geaendert wurde (`geaendertAm > zeitpunkt`) oder sich der Cutoff (Veranstaltungsdatum) geaendert
+  hat (`cutoffAm`-Schnappschuss). Sie wird dann als „abgelaufen“ gekennzeichnet und die Buchung
+  wieder als offener Handlungsbedarf gefuehrt.
+- **Risikoentscheidung zuruecknehmen:** Sabine kann eine Risikoakzeptanz bewusst zuruecknehmen;
+  die Buchung erscheint danach wieder als offener Handlungsbedarf.
+- **Historie bleibt erhalten:** Fruehere Risikoentscheidungen werden nicht geloescht; eine neue
+  Entscheidung ersetzt nur die Gueltigkeit der vorherigen (neueste gueltige Entscheidung gilt).
+- **Dienstleister ersetzen:** Ueber die bestehende Buchungsbearbeitung aenderbar. Beim Wechsel
+  eines unverbindlichen Dienstleisters wird die Zusage zurueckgesetzt: der neue Dienstleister
+  startet als „Angefragt“. Der Wechsel wird in der Statushistorie dokumentiert. Da derselbe
+  Buchungsdatensatz geaendert wird, entstehen keine doppelten Kosten. Verbindlich bestaetigte
+  Buchungen koennen nicht eigenmaechtig auf einen anderen Dienstleister umgebucht werden.
+- **Zeitzonenunabhaengige Datumslogik:** Kalenderdaten werden explizit auf dem deutschen
+  Kalendertag (Europe/Berlin) interpretiert und auf UTC-Basis verrechnet. Der zuvor entdeckte
+  Sommerzeitfehler in `subtractDays` (Millisekunden-Arithmetik, ein Tag zu wenig) ist behoben.
+  Eingabedaten werden als UTC-Mitternacht gespeichert. Die Tests laufen unter `TZ=UTC` und
+  `TZ=Europe/Berlin` identisch.
+- **Altdaten:** Das Read-only-Skript `prisma/check-cutoff.ts` vergleicht gespeicherte Cutoff-Werte
+  mit der 21-Tage-Regel. Ergebnis im Entwicklungsstand: 1 Abweichung („Probeevent“, gespeichert
+  04.06.2027 statt berechnet 03.06.2027). Bestehende abweichende Werte werden **nicht** automatisch
+  ueberschrieben; fuer Anzeige und Warnung ist das berechnete Datum massgeblich. Beim naechsten
+  ausdruecklichen Speichern einer Veranstaltung wird der Cutoff korrekt neu gesetzt. Die konkrete
+  Korrektur des Altwerts wird mit dem Auftraggeber abgestimmt.
+- **Oberflaeche:** Karte „Dienstleister-Buchungsfrist“ auf der Detailseite (Datum, Cutoff,
+  verbleibende/ueberschrittene Tage, Zaehler, Fortschritt, Warnung, Direktzugriff). Kompakte
+  Frist-Kennzeichnung zusaetzlich in der Veranstaltungsliste und im Dashboard.
+
+## Korrektur der Dashboard-Kennzahlen (Auftragsvolumen nach Status)
+
+- **Ursache:** Das Dashboard summierte `budgetCent` ueber *alle* Veranstaltungen ohne
+  Statusfilter („Geplantes Budget“) und listete unter „Naechste Veranstaltungen“ auch abgesagte
+  Termine. Dadurch zaehlten unverbindliche und abgesagte Veranstaltungen faelschlich mit.
+- **Zentralisierte Logik:** Die Berechnung liegt jetzt in `lib/dashboard.ts`
+  (`berechneDashboardKennzahlen`, `waehleNaechsteVeranstaltungen`). Das Dashboard nutzt eine
+  einzige Datenabfrage; es entstehen keine doppelten Berechnungen.
+- **Massgeblich ist der Veranstaltungsstatus** (Vorrang vor dem Angebotsstatus):
+  - `BESTAETIGT` → **Gesichertes Auftragsvolumen**.
+  - `GEPLANT` mit Angebotsstatus `OFFEN`/`VERSENDET`/`ANGENOMMEN` → **Unverbindliches Potenzial**.
+  - `GEPLANT` mit Angebotsstatus `ABGELEHNT` → weder gesichert noch Potenzial (kein Volumen)
+    und zusaetzlich **nicht** als aktive Veranstaltung gezaehlt. Die Veranstaltung bleibt
+    vollstaendig in Verwaltung und Historie erhalten und gilt wieder als aktiv, sobald das
+    Angebot erneut geoeffnet ist (Angebotsstatus nicht mehr `ABGELEHNT`).
+  - `DURCHGEFUEHRT` → **abgeschlossenes Auftragsvolumen** (separat, ausdruecklich **nicht** als
+    „realisierter Umsatz“ bezeichnet).
+  - `ABGESAGT` → aus allen aktiven Kennzahlen ausgeschlossen.
+- **Vier zentrale Kennzahlen:** Kunden, Aktive Veranstaltungen, Gesichertes Auftragsvolumen,
+  Unverbindliches Potenzial. Abgeschlossene und abgesagte Veranstaltungen stehen kompakt darunter.
+  Keine zusaetzlichen Diagramme.
+- **Naechste Veranstaltungen:** Es erscheinen keine abgesagten, durchgefuehrten oder abgelehnten
+  Projekte mehr; die Vendor-Cutoff-Warnungen bleiben erhalten.
+- **Keine Kennzahl fuer erhaltene Zahlungen:** Die finanzielle Darstellung folgt mit F-009/F-010.
+  Tatsaechlich eingegangene Zahlungen werden durch eine Veranstaltungsabsage **nicht** als nicht
+  erhalten behandelt; bestehende Zahlungsdaten bleiben unveraendert.
+- **Widerspruechliche Statuskombinationen** (z. B. `BESTAETIGT` mit abgelehntem Angebot) werden nur
+  gemeldet und **nicht** automatisch aufgeloest; der Veranstaltungsstatus bleibt massgeblich. Der
+  bestehende Konflikt-Hinweis „Anzahlung unter 30 % bei bereits bestaetigten Buchungen“ auf der
+  Veranstaltungsseite bleibt unveraendert. Verbleibende Einschraenkung: Das Dashboard erkennt nur
+  den Statuskonflikt, nicht den Anzahlungskonflikt (dieser bleibt der Detailseite vorbehalten).
+- **Keine Datenveraenderung:** Es werden weder Veranstaltungs-, Angebots- noch Zahlungsdaten
+  automatisch geaendert oder geloescht; abgesagte Veranstaltungen und ihre Historie bleiben erhalten.
+- **Implementierungsentscheidung (nicht SPEC-vorgegeben):** Die Zuordnung der Statuswerte zu den
+  Kennzahlen ist nicht ausdruecklich in der SPEC.md geregelt und daher eine dokumentierte Annahme.
+
 ## Weitere Entscheidungen
 
 Weitere fachliche und technische Entscheidungen werden während der Entwicklung mit Datum und Begründung ergänzt.

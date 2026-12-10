@@ -4,27 +4,41 @@ import { prisma } from "@/lib/prisma";
 import { Badge, Card, CardHeader, EmptyState, PageHeader, StatCard } from "@/components/ui";
 import { VERANSTALTUNGSSTATUS, optionLabel, optionTone } from "@/lib/options";
 import { formatCents } from "@/lib/money";
-import { formatDate } from "@/lib/format";
+import { formatDate, germanToday } from "@/lib/format";
+import { ladeVendorCutoffUebersichten } from "@/lib/cutoff";
+import { VendorCutoffBadge } from "@/components/vendor-cutoff-overview";
+import { berechneDashboardKennzahlen, waehleNaechsteVeranstaltungen } from "@/lib/dashboard";
 
 export const dynamic = "force-dynamic";
 
-export default async function UebersichtPage() {
-  const heute = new Date();
-  heute.setHours(0, 0, 0, 0);
+function anzahlText(anzahl: number, einzahl: string, mehrzahl: string): string {
+  return `${anzahl} ${anzahl === 1 ? einzahl : mehrzahl}`;
+}
 
-  const [kommende, kundenAnzahl, veranstaltungenAnzahl, budgetAggregat] = await Promise.all([
-    prisma.veranstaltung.findMany({
-      where: { datum: { gte: heute } },
-      orderBy: { datum: "asc" },
-      take: 5,
-      include: { kunde: true },
-    }),
+export default async function UebersichtPage() {
+  const heute = germanToday();
+
+  // Eine Abfrage fuer alle Kennzahlen und die naechsten Veranstaltungen (keine doppelte Berechnung).
+  const [kundenAnzahl, veranstaltungen] = await Promise.all([
     prisma.kunde.count(),
-    prisma.veranstaltung.count(),
-    prisma.veranstaltung.aggregate({ _sum: { budgetCent: true } }),
+    prisma.veranstaltung.findMany({
+      select: {
+        id: true,
+        bezeichnung: true,
+        datum: true,
+        ort: true,
+        veranstaltungsstatus: true,
+        angebotsstatus: true,
+        budgetCent: true,
+        kunde: { select: { name: true } },
+      },
+      orderBy: { datum: "asc" },
+    }),
   ]);
 
-  const budgetSumme = budgetAggregat._sum.budgetCent ?? 0;
+  const kennzahlen = berechneDashboardKennzahlen({ kundenAnzahl, veranstaltungen });
+  const kommende = waehleNaechsteVeranstaltungen(veranstaltungen, heute);
+  const cutoffs = await ladeVendorCutoffUebersichten(kommende.map((veranstaltung) => veranstaltung.id));
 
   return (
     <div>
@@ -40,10 +54,49 @@ export default async function UebersichtPage() {
         }
       />
 
-      <div className="mb-8 grid gap-4 sm:grid-cols-3">
-        <StatCard label="Veranstaltungen" value={veranstaltungenAnzahl} hint="gesamt erfasst" />
-        <StatCard label="Kunden" value={kundenAnzahl} hint="im Verzeichnis" />
-        <StatCard label="Geplantes Budget" value={formatCents(budgetSumme)} hint="Summe aller Veranstaltungen" />
+      <div className="mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          testId="kennzahl-kunden"
+          label="Kunden"
+          value={kennzahlen.kundenAnzahl}
+          hint="im Verzeichnis"
+        />
+        <StatCard
+          testId="kennzahl-aktiv"
+          label="Aktive Veranstaltungen"
+          value={kennzahlen.aktiveVeranstaltungen}
+          hint="geplant oder bestätigt"
+        />
+        <StatCard
+          testId="kennzahl-gesichert"
+          label="Gesichertes Auftragsvolumen"
+          value={formatCents(kennzahlen.gesichertesAuftragsvolumenCent)}
+          hint={anzahlText(kennzahlen.gesicherteVeranstaltungen, "bestätigte Veranstaltung", "bestätigte Veranstaltungen")}
+        />
+        <StatCard
+          testId="kennzahl-potenzial"
+          label="Unverbindliches Potenzial"
+          value={formatCents(kennzahlen.unverbindlichesPotenzialCent)}
+          hint={anzahlText(kennzahlen.potenzialVeranstaltungen, "geplante Veranstaltung", "geplante Veranstaltungen")}
+        />
+      </div>
+
+      <div className="mb-8 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm text-ink-soft">
+        <span data-testid="kennzahl-abgeschlossen">
+          Abgeschlossen:{" "}
+          <span className="tabular-nums text-ink">{kennzahlen.abgeschlosseneVeranstaltungen}</span>
+          {" · "}
+          <span className="tabular-nums text-ink">{formatCents(kennzahlen.abgeschlossenesAuftragsvolumenCent)}</span>
+        </span>
+        <span data-testid="kennzahl-abgesagt">
+          Abgesagt: <span className="tabular-nums text-ink">{kennzahlen.abgesagteVeranstaltungen}</span>
+        </span>
+        {kennzahlen.statusKonflikte > 0 ? (
+          <span className="text-amber-800">
+            {anzahlText(kennzahlen.statusKonflikte, "Veranstaltung", "Veranstaltungen")} mit widersprüchlichen
+            Statusangaben – bitte auf der Veranstaltungsseite prüfen.
+          </span>
+        ) : null}
       </div>
 
       <Card>
@@ -91,11 +144,16 @@ export default async function UebersichtPage() {
                       </p>
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-4">
+                  <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-4">
                     <span className="text-sm tabular-nums text-ink-soft">{formatDate(veranstaltung.datum)}</span>
-                    <Badge tone={optionTone(VERANSTALTUNGSSTATUS, veranstaltung.veranstaltungsstatus)}>
-                      {optionLabel(VERANSTALTUNGSSTATUS, veranstaltung.veranstaltungsstatus)}
-                    </Badge>
+                    <div className="flex items-center gap-2">
+                      {cutoffs.get(veranstaltung.id) ? (
+                        <VendorCutoffBadge uebersicht={cutoffs.get(veranstaltung.id)!} />
+                      ) : null}
+                      <Badge tone={optionTone(VERANSTALTUNGSSTATUS, veranstaltung.veranstaltungsstatus)}>
+                        {optionLabel(VERANSTALTUNGSSTATUS, veranstaltung.veranstaltungsstatus)}
+                      </Badge>
+                    </div>
                   </div>
                 </Link>
               </li>

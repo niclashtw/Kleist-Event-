@@ -51,7 +51,12 @@ export function VeranstaltungForm({
           </select>
         </Field>
 
-        <Field label="Datum" htmlFor="datum" error={state.errors.datum}>
+        <Field
+          label="Datum"
+          htmlFor="datum"
+          error={state.errors.datum}
+          hint="Die Dienstleister-Buchungsfrist wird automatisch 21 Tage vor das Datum gesetzt."
+        >
           <input id="datum" name="datum" type="date" className="input" defaultValue={values.datum ?? ""} />
         </Field>
 
@@ -78,10 +83,6 @@ export function VeranstaltungForm({
           hint="Beträge werden centgenau gespeichert, z. B. 12500,00."
         >
           <input id="budget" name="budget" inputMode="decimal" className="input tabular-nums" defaultValue={values.budget ?? ""} />
-        </Field>
-
-        <Field label="Vendor-Cutoff" htmlFor="vendorCutoff" error={state.errors.vendorCutoff} hint="Leer lassen: 21 Tage vor dem Datum.">
-          <input id="vendorCutoff" name="vendorCutoff" type="date" className="input" defaultValue={values.vendorCutoff ?? ""} />
         </Field>
 
         <Field label="Angebotsstatus" htmlFor="angebotsstatus" error={state.errors.angebotsstatus}>
@@ -114,8 +115,9 @@ export function VeranstaltungForm({
       <p className="rounded-xl border border-line bg-surface-muted/60 px-4 py-3 text-xs leading-relaxed text-ink-soft">
         <span className="font-medium text-ink">Hinweis zum Status:</span> Angebots- und Veranstaltungsstatus sind frei
         wählbar. Der Status <span className="font-medium text-ink">Bestätigt</span> setzt voraus, dass die erforderliche
-        Anzahlung eingegangen ist. Der <span className="font-medium text-ink">Anzahlungsstatus</span> wird
-        automatisch aus dem Budget und den erfassten Zahlungseingängen berechnet und ist daher hier nicht editierbar.
+        Anzahlung eingegangen ist. Der <span className="font-medium text-ink">Anzahlungsstatus</span> und die
+        <span className="font-medium text-ink"> Dienstleister-Buchungsfrist</span> werden automatisch berechnet und sind
+        daher hier nicht editierbar.
       </p>
 
       <div className="flex items-center gap-3">

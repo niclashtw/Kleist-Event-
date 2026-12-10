@@ -26,6 +26,7 @@ function formData(fields: Record<string, string>): FormData {
 }
 
 async function leereDatenbank() {
+  await prisma.risikoakzeptanz.deleteMany();
   await prisma.budgetFreigabe.deleteMany();
   await prisma.anzahlungEreignis.deleteMany();
   await prisma.anzahlung.deleteMany();

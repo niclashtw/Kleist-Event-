@@ -8,6 +8,7 @@ import { parseEuroToCents } from "@/lib/money";
 import { parseDateInput, subtractDays } from "@/lib/format";
 import { hasErrors, validateVeranstaltung } from "@/lib/validation";
 import { berechneAnzahlung, summeAnzahlungenCent, syncAnzahlungsstatus } from "@/lib/anzahlung";
+import { VENDOR_CUTOFF_TAGE } from "@/lib/cutoff";
 
 function readVeranstaltung(formData: FormData): Record<string, string> {
   return {
@@ -20,7 +21,6 @@ function readVeranstaltung(formData: FormData): Record<string, string> {
     budget: read(formData, "budget"),
     angebotsstatus: read(formData, "angebotsstatus") || "OFFEN",
     veranstaltungsstatus: read(formData, "veranstaltungsstatus") || "GEPLANT",
-    vendorCutoff: read(formData, "vendorCutoff"),
   };
 }
 
@@ -31,11 +31,9 @@ function budgetCentAus(budget: string): number | null {
 
 function toData(values: Record<string, string>) {
   const datum = parseDateInput(values.datum);
-  let vendorCutoff = parseDateInput(values.vendorCutoff);
-  if (!vendorCutoff && datum) {
-    // Annahme aus BR04: Vendor-Cutoff ist 21 Tage vor der Veranstaltung.
-    vendorCutoff = subtractDays(datum, 21);
-  }
+  // BR04/NA01: Der Vendor-Cutoff liegt exakt 21 Kalendertage vor dem Veranstaltungsdatum
+  // und wird immer daraus berechnet (keine manuelle Ueberschreibung mehr).
+  const vendorCutoff = datum ? subtractDays(datum, VENDOR_CUTOFF_TAGE) : null;
 
   const teilnehmerzahl = values.teilnehmerzahl ? Number(values.teilnehmerzahl) : null;
 
@@ -67,7 +65,6 @@ export async function createVeranstaltung(_prev: FormState, formData: FormData):
     angebotsstatus: values.angebotsstatus,
     veranstaltungsstatus: values.veranstaltungsstatus,
     anzahlungsstatus: "",
-    vendorCutoff: values.vendorCutoff,
   });
 
   if (!hasErrors(errors)) {
@@ -107,7 +104,6 @@ export async function updateVeranstaltung(
     angebotsstatus: values.angebotsstatus,
     veranstaltungsstatus: values.veranstaltungsstatus,
     anzahlungsstatus: "",
-    vendorCutoff: values.vendorCutoff,
   });
 
   if (!hasErrors(errors)) {

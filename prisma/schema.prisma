@@ -45,6 +45,7 @@ model Veranstaltung {
   anzahlungen          Anzahlung[]
   anzahlungEreignisse  AnzahlungEreignis[]
   budgetFreigaben      BudgetFreigabe[]
+  risikoakzeptanzen    Risikoakzeptanz[]
 
   @@index([kundeId])
 }
@@ -95,6 +96,7 @@ model Buchung {
   dienstleister         Dienstleister          @relation(fields: [dienstleisterId], references: [id], onDelete: Restrict)
   statusHistorie        BuchungStatusEreignis[]
   budgetFreigaben       BudgetFreigabe[]
+  risikoakzeptanzen     Risikoakzeptanz[]
 
   @@index([veranstaltungId])
   @@index([dienstleisterId])
@@ -163,6 +165,27 @@ model BudgetFreigabe {
   zeitpunkt             DateTime @default(now())
   veranstaltung         Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Cascade)
   buchung               Buchung      @relation(fields: [buchungId], references: [id], onDelete: Cascade)
+
+  @@index([veranstaltungId])
+  @@index([buchungId])
+}
+
+// Risikoakzeptanz: bewusste Entscheidung von Sabine, eine offene (unverbindliche) Buchung
+// trotz nahender oder ueberschrittener Buchungsfrist offen zu lassen. Die Buchung bleibt
+// unverbindlich; der offene Status und das Restrisiko bleiben sichtbar. Fruehere
+// Entscheidungen bleiben als Historie erhalten (zurueckgenommenAm dokumentiert die Ruecknahme).
+// cutoffAm haelt den Cutoff zum Entscheidungszeitpunkt fest, damit eine Aenderung des
+// Veranstaltungsdatums die Entscheidung entwerten kann.
+model Risikoakzeptanz {
+  id                String   @id @default(cuid())
+  veranstaltungId   String
+  buchungId         String
+  begruendung       String
+  cutoffAm          DateTime?
+  zurueckgenommenAm DateTime?
+  zeitpunkt         DateTime @default(now())
+  veranstaltung     Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Cascade)
+  buchung           Buchung      @relation(fields: [buchungId], references: [id], onDelete: Cascade)
 
   @@index([veranstaltungId])
   @@index([buchungId])

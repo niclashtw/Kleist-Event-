@@ -5,10 +5,11 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { read, type FormState } from "@/lib/forms";
 import { parseEuroToCents } from "@/lib/money";
-import { hasErrors, validateBuchung } from "@/lib/validation";
+import { hasErrors, validateBuchung, validateRisikoakzeptanz } from "@/lib/validation";
 import { istBestaetigungsgrundlageErlaubt, istStatusWechselErlaubt } from "@/lib/options";
 import { ladeAnzahlungsuebersicht } from "@/lib/anzahlung";
 import { istGueltigesBudget, ladeBudgetuebersicht } from "@/lib/budget";
+import { berechneVendorCutoff, istUnverbindlich } from "@/lib/cutoff";
 
 // Traegt einen Feldfehler aus der Transaktion nach aussen (z. B. fehlende Budgetfreigabe).
 class BuchungFehler extends Error {
@@ -38,6 +39,12 @@ function readBuchung(formData: FormData): Record<string, string> {
 function geplantCent(geplant: string): number | null {
   const cents = parseEuroToCents(geplant);
   return cents === null || Number.isNaN(cents) ? null : cents;
+}
+
+function revalidateVeranstaltung(veranstaltungId: string) {
+  revalidatePath(`/veranstaltungen/${veranstaltungId}`);
+  revalidatePath("/veranstaltungen");
+  revalidatePath("/");
 }
 
 export async function createBuchung(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -97,13 +104,28 @@ export async function updateBuchung(id: string, _prev: FormState, formData: Form
     return { errors, values };
   }
 
+  const dienstleisterWechsel = values.dienstleisterId !== bestehend.dienstleisterId;
+
+  // Verbindliche Buchungen duerfen nicht eigenmaechtig auf einen anderen Dienstleister
+  // umgebucht werden (Vertrags-/Stornoverwaltung folgt in spaeteren Features).
+  if (dienstleisterWechsel && !istUnverbindlich(bestehend.status)) {
+    errors.dienstleisterId =
+      "Bei einer verbindlich bestätigten Buchung kann der Dienstleister nicht ersetzt werden.";
+    return { errors, values };
+  }
+
+  // Beim Ersetzen eines unverbindlichen Dienstleisters wird die bisherige Zusage zurueckgesetzt:
+  // der neue Dienstleister startet wieder als "Angefragt".
+  const zielStatus =
+    dienstleisterWechsel && istUnverbindlich(values.status) ? "ANGEFRAGT" : values.status;
+
   // Ungültige Statuswechsel serverseitig verhindern.
-  if (values.status !== bestehend.status && !istStatusWechselErlaubt(bestehend.status, values.status)) {
+  if (zielStatus !== bestehend.status && !istStatusWechselErlaubt(bestehend.status, zielStatus)) {
     errors.status = "Dieser Statuswechsel ist nicht zulässig.";
     return { errors, values };
   }
 
-  const wirdBestaetigt = values.status === "BESTAETIGT" && bestehend.status !== "BESTAETIGT";
+  const wirdBestaetigt = zielStatus === "BESTAETIGT" && bestehend.status !== "BESTAETIGT";
 
   let bestaetigtCent = bestehend.bestaetigtCent;
   let bestaetigungsgrundlage = bestehend.bestaetigungsgrundlage;
@@ -152,11 +174,23 @@ export async function updateBuchung(id: string, _prev: FormState, formData: Form
       // Aenderungen keine inkonsistente Budgetfreigabe erzeugen.
       const aktuell = await tx.buchung.findUnique({ where: { id } });
       if (!aktuell) throw new BuchungFehler("leistung", "Die Buchung existiert nicht mehr.");
-      if (values.status !== aktuell.status && !istStatusWechselErlaubt(aktuell.status, values.status)) {
+
+      const jetztWechsel = values.dienstleisterId !== aktuell.dienstleisterId;
+      if (jetztWechsel && !istUnverbindlich(aktuell.status)) {
+        throw new BuchungFehler(
+          "dienstleisterId",
+          "Bei einer verbindlich bestätigten Buchung kann der Dienstleister nicht ersetzt werden.",
+        );
+      }
+
+      const jetztZielStatus =
+        jetztWechsel && istUnverbindlich(values.status) ? "ANGEFRAGT" : values.status;
+
+      if (jetztZielStatus !== aktuell.status && !istStatusWechselErlaubt(aktuell.status, jetztZielStatus)) {
         throw new BuchungFehler("status", "Dieser Statuswechsel ist nicht zulässig.");
       }
 
-      const jetztBestaetigen = values.status === "BESTAETIGT" && aktuell.status !== "BESTAETIGT";
+      const jetztBestaetigen = jetztZielStatus === "BESTAETIGT" && aktuell.status !== "BESTAETIGT";
 
       if (jetztBestaetigen) {
         // BR03: die massgebliche Kostensumme innerhalb derselben Transaktion berechnen.
@@ -177,7 +211,7 @@ export async function updateBuchung(id: string, _prev: FormState, formData: Form
           data: {
             leistung: values.leistung,
             geplantCent: geplantCent(values.geplant),
-            status: values.status,
+            status: jetztZielStatus,
             dienstleisterId: values.dienstleisterId,
             bestaetigtCent,
             bestaetigungsgrundlage,
@@ -205,15 +239,24 @@ export async function updateBuchung(id: string, _prev: FormState, formData: Form
           data: {
             leistung: values.leistung,
             geplantCent: geplantCent(values.geplant),
-            status: values.status,
+            status: jetztZielStatus,
             dienstleisterId: values.dienstleisterId,
           },
         });
       }
 
-      // Jeder Statuswechsel wird mit Zeitpunkt in der Historie dokumentiert.
-      if (values.status !== aktuell.status) {
-        await tx.buchungStatusEreignis.create({ data: { buchungId: id, status: values.status } });
+      // Statushistorie: jeder Statuswechsel und jeder Dienstleisterwechsel wird dokumentiert.
+      if (jetztZielStatus !== aktuell.status || jetztWechsel) {
+        let notiz: string | null = null;
+        if (jetztWechsel) {
+          const [alt, neu] = await Promise.all([
+            tx.dienstleister.findUnique({ where: { id: aktuell.dienstleisterId }, select: { firma: true } }),
+            tx.dienstleister.findUnique({ where: { id: values.dienstleisterId }, select: { firma: true } }),
+          ]);
+          notiz = `Dienstleister ersetzt: ${alt?.firma ?? "unbekannt"} → ${neu?.firma ?? "unbekannt"}`;
+          if (jetztZielStatus !== aktuell.status) notiz += " (Zusage zurückgesetzt auf Angefragt)";
+        }
+        await tx.buchungStatusEreignis.create({ data: { buchungId: id, status: jetztZielStatus, notiz } });
       }
     });
   } catch (error) {
@@ -243,4 +286,72 @@ export async function deleteBuchung(formData: FormData): Promise<void> {
   revalidatePath("/dienstleister");
   revalidatePath("/");
   redirect(`/veranstaltungen/${buchung.veranstaltungId}`);
+}
+
+/**
+ * Bewusste Risikoakzeptanz: Sabine akzeptiert ausdruecklich, eine offene Buchung trotz
+ * nahender oder ueberschrittener Buchungsfrist unverbindlich zu lassen. Die Buchung bleibt
+ * offen; die Entscheidung wird mit Zeitpunkt, Cutoff-Schnappschuss und Begruendung dokumentiert.
+ */
+export async function createRisikoakzeptanz(_prev: FormState, formData: FormData): Promise<FormState> {
+  const values = {
+    buchungId: read(formData, "buchungId"),
+    begruendung: read(formData, "begruendung"),
+    bestaetigung: read(formData, "bestaetigung"),
+  };
+
+  const errors = validateRisikoakzeptanz({
+    bestaetigung: values.bestaetigung,
+    begruendung: values.begruendung,
+  });
+
+  const buchung = values.buchungId
+    ? await prisma.buchung.findUnique({
+        where: { id: values.buchungId },
+        select: {
+          id: true,
+          status: true,
+          veranstaltungId: true,
+          veranstaltung: { select: { datum: true } },
+        },
+      })
+    : null;
+
+  if (!buchung) {
+    errors.buchungId = "Die Buchung existiert nicht mehr.";
+  } else if (!istUnverbindlich(buchung.status)) {
+    errors.buchungId = "Nur offene (unverbindliche) Buchungen können risikoakzeptiert werden.";
+  }
+
+  if (hasErrors(errors)) return { errors, values };
+
+  const cutoff = berechneVendorCutoff(buchung!.veranstaltung.datum);
+  await prisma.risikoakzeptanz.create({
+    data: {
+      veranstaltungId: buchung!.veranstaltungId,
+      buchungId: buchung!.id,
+      begruendung: values.begruendung.trim(),
+      cutoffAm: cutoff,
+    },
+  });
+
+  revalidateVeranstaltung(buchung!.veranstaltungId);
+  redirect(`/veranstaltungen/${buchung!.veranstaltungId}`);
+}
+
+/** Nimmt eine Risikoakzeptanz zurueck; die Buchung erscheint wieder als offener Handlungsbedarf. */
+export async function zuruecknehmenRisikoakzeptanz(formData: FormData): Promise<void> {
+  const id = read(formData, "id");
+  const akzeptanz = await prisma.risikoakzeptanz.findUnique({
+    where: { id },
+    select: { id: true, veranstaltungId: true, zurueckgenommenAm: true },
+  });
+  if (!akzeptanz) redirect("/veranstaltungen");
+
+  if (!akzeptanz.zurueckgenommenAm) {
+    await prisma.risikoakzeptanz.update({ where: { id }, data: { zurueckgenommenAm: new Date() } });
+  }
+
+  revalidateVeranstaltung(akzeptanz.veranstaltungId);
+  redirect(`/veranstaltungen/${akzeptanz.veranstaltungId}`);
 }

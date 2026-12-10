@@ -34,7 +34,6 @@ describe("validateVeranstaltung", () => {
     angebotsstatus: "OFFEN",
     veranstaltungsstatus: "GEPLANT",
     anzahlungsstatus: "OFFEN",
-    vendorCutoff: "",
   };
 
   it("verlangt Bezeichnung und Kunde", () => {
@@ -55,11 +54,6 @@ describe("validateVeranstaltung", () => {
 
   it("lehnt ungueltige Kalendertage ab", () => {
     expect(validateVeranstaltung({ ...basis, datum: "2027-02-31" }).datum).toBeDefined();
-  });
-
-  it("verlangt einen Vendor-Cutoff vor dem Veranstaltungsdatum", () => {
-    expect(validateVeranstaltung({ ...basis, vendorCutoff: "2027-07-01" }).vendorCutoff).toBeDefined();
-    expect(validateVeranstaltung({ ...basis, vendorCutoff: "2027-05-22" }).vendorCutoff).toBeUndefined();
   });
 
   it("akzeptiert gueltige Eingaben", () => {

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 
 async function leereDatenbank() {
+  await prisma.risikoakzeptanz.deleteMany();
   await prisma.buchungStatusEreignis.deleteMany();
   await prisma.buchung.deleteMany();
   await prisma.veranstaltung.deleteMany();

@@ -15,6 +15,7 @@
     "db:migrate": "prisma migrate dev",
     "db:init": "tsx prisma/init.ts",
     "db:seed": "tsx prisma/seed.ts",
+    "db:check-cutoff": "tsx prisma/check-cutoff.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {

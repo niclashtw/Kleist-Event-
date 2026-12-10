@@ -6,6 +6,7 @@ import { ensureGewerke } from "../lib/gewerke";
 async function main() {
   await prisma.anzahlungEreignis.deleteMany();
   await prisma.anzahlung.deleteMany();
+  await prisma.risikoakzeptanz.deleteMany();
   await prisma.buchungStatusEreignis.deleteMany();
   await prisma.buchung.deleteMany();
   await prisma.veranstaltung.deleteMany();

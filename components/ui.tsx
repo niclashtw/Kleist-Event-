@@ -74,12 +74,18 @@ export function Card({
   children,
   className,
   as: Tag = "div",
+  testId,
 }: {
   children: ReactNode;
   className?: string;
   as?: "div" | "section" | "article";
+  testId?: string;
 }) {
-  return <Tag className={cn("card", className)}>{children}</Tag>;
+  return (
+    <Tag className={cn("card", className)} data-testid={testId}>
+      {children}
+    </Tag>
+  );
 }
 
 export function CardHeader({
@@ -106,13 +112,15 @@ export function StatCard({
   label,
   value,
   hint,
+  testId,
 }: {
   label: string;
   value: ReactNode;
   hint?: ReactNode;
+  testId?: string;
 }) {
   return (
-    <Card className="p-5">
+    <Card className="p-5" testId={testId}>
       <p className="text-xs font-medium uppercase tracking-wide text-muted">{label}</p>
       <p className="mt-2 font-display text-3xl font-semibold tabular-nums text-ink">{value}</p>
       {hint ? <p className="mt-1 text-sm text-ink-soft">{hint}</p> : null}
