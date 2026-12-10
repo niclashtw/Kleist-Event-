@@ -41,6 +41,17 @@
 | 10.12.2026 | Zusätzlicher Befehl `npm run db:init` | Erlaubt das nachträgliche, gefahrlose Anlegen fehlender Stammdaten ohne Seed und ohne bestehende Daten zu verändern. |
 | 10.12.2026 | End-to-End-Tests mit Playwright gegen eine isolierte e2e-Datenbank | Echte Browser-Tests decken die Benutzeroberfläche ab (Gewerke-Auswahl, Anfrage, Statuswechsel, Prognose, Suche/Filter); HTTP-Status allein genügt nicht. Start über `npm run e2e`. |
 | 10.12.2026 | e2e-Build über `next build --webpack` (`npm run build:webpack`) | Turbopack bricht in der lokalen Ausführungsumgebung beim Binden eines Hilfsports mit `EPERM` ab; das ist eine Umgebungs-, kein Code-Einschränkung. Die produktive Konfiguration bleibt unverändert. |
+| 10.12.2026 | **Auftragswert = Veranstaltungsbudget** (`budgetCent`) | Die SPEC.md nennt „30 % des Auftragswerts", definiert den Auftragswert aber nicht. Das Budget ist der einzige gespeicherte Planwert der Veranstaltung; die Summe bestätigter Buchungen wäre zirkulär (setzt die Anzahlung voraus). |
+| 10.12.2026 | F-003 erfasst **tatsächliche Zahlungseingänge** als eigene Tabelle `Anzahlung` | Eine Kundenzusage oder eine ausgestellte Anzahlungsrechnung ist kein Zahlungseingang. Rechnungen folgen erst mit F-009. Teilzahlungen werden addiert. |
+| 10.12.2026 | `anzahlungsstatus` wird **abgeleitet** und ist nicht mehr frei editierbar | Offen/Angezahlt/Bezahlt ergibt sich aus Budget und eingegangenen Zahlungen; so kann die Oberfläche die Geschäftsregel nicht umgehen. Änderung gegenüber F-001 (dort frei editierbar). |
+| 10.12.2026 | Erforderliche Anzahlung = 30 % des Auftragswerts, kaufmännisch auf Cent gerundet | Centgenaue Speicherung; `Math.round`, z. B. 333 → 100. Ohne gültiges (positives) Budget ist keine verbindliche Buchung möglich. |
+| 10.12.2026 | Bestätigungsgrundlage in F-003 nur „beidseitig unterschriebener Vertrag" | BR02 verlangt im regulären Ablauf einen beidseitig unterschriebenen Vertrag und lässt offen, ob eine schriftliche Bestätigung für die Erstbuchung genügt. Um keine Regel zu erfinden, wird sie nicht zugelassen; Nachtragsverträge/schriftliche Bestätigungen folgen mit F-008. |
+| 10.12.2026 | Statuswechsel-Matrix für F-003; `BESTAETIGT` ist in F-003 endgültig | `ANGEFRAGT`/`ZUGESAGT` → `BESTAETIGT` (nur mit Anzahlung + Vertrag). Rückstufung und die Status `DURCHGEFUEHRT`/`BEZAHLT` folgen mit F-004/F-010. |
+| 10.12.2026 | Anzahlungshistorie in `AnzahlungEreignis` (erfasst/korrigiert/gelöscht) | Macht Korrekturen nachvollziehbar; die Kennung wird ohne Fremdschlüssel gespeichert, damit die Historie das Löschen überlebt. |
+| 10.12.2026 | Konfliktverhalten bei Budgetsenkung oder Zahlungskorrektur | Fällt die Anzahlung unter 30 %, werden bestehende verbindliche Buchungen **nicht** aufgehoben; weitere werden gesperrt und die Veranstaltungsseite zeigt einen deutlichen Konflikt-Hinweis. Dokumentierte Implementierungsentscheidung, keine neue Kundenanforderung. |
+| 10.12.2026 | Auch `veranstaltungsstatus = BESTAETIGT` ist BR01-gated | Verhindert die Umgehung über die Veranstaltungsbearbeitung (F-001). Eine bereits bestätigte Veranstaltung bleibt bestätigt und wird nicht automatisch zurückgesetzt. |
+| 10.12.2026 | Status „Bezahlt" bezieht sich ausschließlich auf die Anzahlung | Vermeidet die Suggestion, alle Kundenrechnungen seien beglichen; die Rechnungsverwaltung folgt mit F-009. |
+| 10.12.2026 | Zahlungseingänge mit zukünftigem Datum werden abgelehnt; bestehende werden erst ab dem Eingangstag angerechnet | Geld kann nicht vor dem tatsächlichen Eingang gezählt werden. Serverseitige Prüfung plus `max` im Datumsfeld; Datum einheitlich als TT.MM.JJJJ. |
 
 ## Designentscheidungen
 
@@ -111,6 +122,78 @@ F-003 bis F-005 müssen die Prüfungen ergänzen und die Felder entsprechend abs
   bestätigten/bezahlten Kosten abgegrenzt. Budgetwarnungen folgen weiterhin erst mit F-004.
 - **Tests:** Ergänzt wurden Tests für die Gewerke-Initialisierung (Idempotenz, kein Datenverlust) und für
   Suche/Gewerk-Filter sowie zwei Playwright-Browser-Tests für den vollständigen Ablauf.
+
+## Annahmen und Entscheidungen zu F-003
+
+- **Auftragswert (Annahme):** Als Auftragswert gilt das Veranstaltungsbudget (`budgetCent`). Die SPEC.md
+  verwendet den Begriff „Auftragswert", definiert ihn aber nicht. Ohne gültiges Budget (fehlend, 0 oder
+  negativ) ist die erforderliche Anzahlung nicht bestimmbar; verbindliche Buchungen bleiben gesperrt.
+- **Zahlungseingänge statt Rechnungen:** F-003 speichert ausschließlich tatsächlich eingegangenes Geld
+  (`Anzahlung`: Betrag in Cent, Eingangsdatum, Notiz). Kundenzusage und ausgestellte Anzahlungsrechnung sind
+  ausdrücklich kein Zahlungseingang. Die Rechnungsverwaltung folgt mit F-009.
+- **Teilzahlungen:** Mehrere Zahlungseingänge werden addiert. Der abgeleitete `anzahlungsstatus` ist
+  `OFFEN` (0), `ANGEZAHLT` (unter 30 %) oder `BEZAHLT` (≥ 30 %). Die Bezeichnung „Bezahlt" betrifft nur die
+  Anzahlung, nicht alle Kundenrechnungen.
+- **Serverseitige Sperre (BR01):** Verbindliche Buchungen (`BESTAETIGT`) sind nur möglich, wenn die
+  erforderliche Anzahlung eingegangen ist. Geprüft wird in der Server-Action, nicht nur in der Oberfläche.
+  Zusätzlich ist der Wechsel des Veranstaltungsstatus *in* `BESTAETIGT` gesperrt, solange die Anzahlung fehlt
+  (Absicherung gegen die Bearbeitungsmaske aus F-001).
+- **Verbindliche Buchung (BR02):** Eine mündliche Zusage genügt nicht. Für die erstmalige Bestätigung wird der
+  beidseitig unterschriebene Vertrag als `bestaetigungsgrundlage` ausdrücklich erfasst; Datum (`bestaetigtAm`)
+  und die tatsächlich vereinbarten Kosten (`bestaetigtCent`) werden gespeichert. Geplante und bestätigte Kosten
+  bleiben getrennt. Schriftliche Bestätigungen/Nachtragsverträge folgen mit F-008.
+- **Statuswechsel:** Erlaubt sind in F-003 `ANGEFRAGT` ↔ `ZUGESAGT` sowie `ANGEFRAGT`/`ZUGESAGT` → `BESTAETIGT`.
+  `BESTAETIGT` ist in F-003 endgültig; `DURCHGEFUEHRT`/`BEZAHLT` folgen mit F-004. Jeder Wechsel wird in
+  `BuchungStatusEreignis` mit Zeitpunkt protokolliert.
+- **Korrekturen und Budgetänderungen:** Fällt die Anzahlung durch eine Budgetsenkung oder Zahlungskorrektur
+  unter 30 %, werden bestehende verbindliche Buchungen nicht aufgehoben oder gelöscht. Weitere verbindliche
+  Buchungen sind gesperrt, und die Veranstaltungsseite zeigt einen deutlichen Konflikt-Hinweis. Zahlungskorrekturen
+  werden in `AnzahlungEreignis` (erfasst/korrigiert/gelöscht, mit Vorher-/Nachher-Betrag) dokumentiert. Dies ist
+  eine dokumentierte Implementierungsentscheidung, keine zusätzliche Kundenanforderung.
+- **Abgrenzung:** Budgetwarnungen (BR03) bleiben F-004, Vendor-Cutoff (BR04) F-005, Verträge F-008 und
+  Rechnungen F-009. Es wurden keine zusätzlichen Buchungsstatus eingeführt.
+
+## Nachtrag zu F-003 (Fehlerbehebung und Qualitätsprüfung)
+
+- **Mehrere Teilzahlungen:** Jeder Zahlungseingang ist ein eigener `Anzahlung`-Datensatz. Die Seite
+  „Zahlungseingang erfassen“ legt immer einen **neuen** Eintrag an; die Bearbeitungsseite ändert genau
+  einen Eintrag. Über die zusätzliche Schaltfläche „Weitere Zahlung erfassen“ unter der Zahlungsliste ist
+  das Erfassen weiterer Teilzahlungen eindeutig von „Bearbeiten“ getrennt (vorher hieß die Zeilenaktion
+  „Korrigieren“).
+- **Ursache des gemeldeten Verhaltens:** Der Pfad „neue Zahlung“ funktioniert (durch den Browsertest mit
+  genau diesem Ablauf belegt). Wahrscheinlichste Ursache für das beobachtete „nur bearbeiten“ war der
+  veraltete Prisma-Client (siehe unten), durch den die Zahlungs-Action fehlschlug, während nur die
+  vorhandene Zahlung bearbeitbar blieb.
+- **Formular-Reset nach Server-Action (echter Fehler):** Nach einer fehlgeschlagenen Bestätigung setzte
+  React das Buchungsformular zurück. Das Status-Feld (`<select>`) sprang dabei auf den veralteten
+  Standardwert „Angefragt“ zurück, während der React-Zustand „Bestätigt“ blieb – ein erneutes Speichern
+  veränderte dadurch unbemerkt nichts. Ursache war ein **kontrolliertes** `<select>` in einem sonst
+  unkontrollierten Formular. Behebung: Das Formular wird nach jedem Aktionsergebnis neu aufgebaut und aus
+  den zurückgegebenen Werten initialisiert (`key` je Ergebnis), sodass Status, bestätigte Kosten und
+  Bestätigungsgrundlage erhalten bleiben.
+- **Laufzeitfehler `Cannot read properties of undefined (reading 'findMany')`:** Der laufende
+  Entwicklungsserver hielt einen **veralteten generierten Prisma-Client** (ohne das neue Modell
+  `Anzahlung`) im Speicher. Nach einer Schemaänderung muss der Client neu erzeugt und der Server neu
+  gestartet werden.
+- **Vorbeugung für künftige Datenbankänderungen:** `prisma migrate dev` erzeugt den Client automatisch,
+  `postinstall` führt `prisma generate` aus, und der neue Skript-Eintrag `predev` sorgt dafür, dass
+  `npm run dev` den Client vor dem Start neu generiert. Nach Schemaänderungen zusätzlich den laufenden
+  Dev-Server neu starten. Die Datenbankdatei selbst wird nie von Hand verändert.
+- **Oberfläche bereinigt:** Interne Bezeichnungen (BR01/BR02, F-00x) sind aus der sichtbaren Oberfläche
+  entfernt. Deutsche Umlaute sind korrigiert. Die Anzahlungsstatus heißen jetzt „Offen“, „Teilweise
+  eingegangen“ und „Anzahlung vollständig eingegangen“. Das Feld für die optionale Zahlungsreferenz
+  heißt „Zahlungsreferenz (optional)“ und nimmt keine Rechnungsverwaltung vorweg (F-009).
+- **Playwright-Abdeckung erweitert:** Der F-003-Test bildet den vollständigen Ablauf ab (20.000 €,
+  Teilzahlungen 4.000 € + 2.000 €, einzelne Anzeige beider Zahlungen, Sperre, Bestätigung ohne und mit
+  Vertragsnachweis, Korrektur einer Teilzahlung nach unten, Erhalt der bestätigten Buchung). Der frühere
+  Test prüfte nur die Summe, nicht die einzelnen Zahlungszeilen.
+- **Kein Zahlungseingang in der Zukunft:** Ein Zahlungsdatum nach dem heutigen Tag wird abgelehnt – sowohl
+  serverseitig (`validateAnzahlung`) als auch im Formular (Datumsfeld mit `max` = heute). Heutige und
+  vergangene Daten bleiben erlaubt; die Fehlermeldung erscheint direkt am Feld. Bereits vorhandene
+  Zahlungen mit zukünftigem Datum werden **nicht** verändert oder gelöscht, aber erst ab dem tatsächlichen
+  Eingangstag auf die erforderliche Anzahlung angerechnet (Summenbildung schließt zukünftige Daten aus).
+  Solche Einträge sind in der Liste mit „Noch nicht angerechnet“ gekennzeichnet. Die Datumsanzeige erfolgt
+  einheitlich als TT.MM.JJJJ.
 
 ## Weitere Entscheidungen
 

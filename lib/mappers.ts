@@ -84,6 +84,8 @@ export function dienstleisterToFormState(dienstleister: {
 export function buchungToFormState(buchung: {
   leistung: string;
   geplantCent: number | null;
+  bestaetigtCent: number | null;
+  bestaetigungsgrundlage: string | null;
   status: string;
   dienstleisterId: string;
   veranstaltungId: string;
@@ -93,9 +95,26 @@ export function buchungToFormState(buchung: {
     values: {
       leistung: buchung.leistung,
       geplant: centsToInput(buchung.geplantCent),
+      bestaetigt: centsToInput(buchung.bestaetigtCent),
+      bestaetigungsgrundlage: buchung.bestaetigungsgrundlage ?? "",
       status: buchung.status,
       dienstleisterId: buchung.dienstleisterId,
       veranstaltungId: buchung.veranstaltungId,
+    },
+  };
+}
+
+export function anzahlungToFormState(anzahlung: {
+  betragCent: number;
+  eingangAm: Date;
+  notiz: string | null;
+}): FormState {
+  return {
+    errors: {},
+    values: {
+      betrag: centsToInput(anzahlung.betragCent),
+      eingangAm: toDateInput(anzahlung.eingangAm),
+      notiz: anzahlung.notiz ?? "",
     },
   };
 }

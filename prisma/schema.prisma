@@ -42,6 +42,8 @@ model Veranstaltung {
   kundeId              String
   kunde                Kunde    @relation(fields: [kundeId], references: [id], onDelete: Restrict)
   buchungen            Buchung[]
+  anzahlungen          Anzahlung[]
+  anzahlungEreignisse  AnzahlungEreignis[]
 
   @@index([kundeId])
 }
@@ -73,23 +75,60 @@ model Dienstleister {
 
 // Buchung: Anfrage/Beauftragung eines Dienstleisters fuer eine Veranstaltung.
 // Unverbindliche Status (ANGEFRAGT, ZUGESAGT) sind in F-002 erlaubt; verbindliche
-// Status folgen mit F-003. Geplante Kosten in Cent (geplantCent).
+// Status folgen mit F-003. Geplante Kosten in Cent (geplantCent), bei der verbindlichen
+// Bestaetigung werden die vereinbarten Kosten (bestaetigtCent) und die Bestaetigungs-
+// grundlage laut BR02 (bestaetigungsgrundlage, bestaetigtAm) erfasst.
 model Buchung {
-  id              String                 @id @default(cuid())
-  leistung        String
-  geplantCent     Int?
-  bestaetigtCent  Int?
-  status          String                 @default("ANGEFRAGT")
-  erstelltAm      DateTime               @default(now())
-  geaendertAm     DateTime               @updatedAt
-  veranstaltungId String
-  dienstleisterId String
-  veranstaltung   Veranstaltung          @relation(fields: [veranstaltungId], references: [id], onDelete: Restrict)
-  dienstleister   Dienstleister          @relation(fields: [dienstleisterId], references: [id], onDelete: Restrict)
-  statusHistorie  BuchungStatusEreignis[]
+  id                    String                 @id @default(cuid())
+  leistung              String
+  geplantCent           Int?
+  bestaetigtCent        Int?
+  bestaetigungsgrundlage String?
+  bestaetigtAm          DateTime?
+  status                String                 @default("ANGEFRAGT")
+  erstelltAm            DateTime               @default(now())
+  geaendertAm           DateTime               @updatedAt
+  veranstaltungId       String
+  dienstleisterId       String
+  veranstaltung         Veranstaltung          @relation(fields: [veranstaltungId], references: [id], onDelete: Restrict)
+  dienstleister         Dienstleister          @relation(fields: [dienstleisterId], references: [id], onDelete: Restrict)
+  statusHistorie        BuchungStatusEreignis[]
 
   @@index([veranstaltungId])
   @@index([dienstleisterId])
+}
+
+// Anzahlung: tatsaechlicher Zahlungseingang des Kunden (F-003). Rechnungen selbst
+// folgen erst mit F-009; hier wird ausschliesslich Geld erfasst, das wirklich eingegangen
+// ist. Mehrere Teilzahlungen werden addiert.
+model Anzahlung {
+  id              String   @id @default(cuid())
+  betragCent      Int
+  eingangAm       DateTime
+  notiz           String?
+  erstelltAm      DateTime @default(now())
+  geaendertAm     DateTime @updatedAt
+  veranstaltungId String
+  veranstaltung   Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Cascade)
+
+  @@index([veranstaltungId])
+}
+
+// AnzahlungEreignis: nachvollziehbare Dokumentation jeder Erfassung, Korrektur und
+// Loeschung eines Zahlungseingangs. Die anzahlungId wird bewusst als reine Kennung ohne
+// Fremdschluessel gespeichert, damit die Historie auch nach dem Loeschen erhalten bleibt.
+model AnzahlungEreignis {
+  id              String   @id @default(cuid())
+  veranstaltungId String
+  anzahlungId     String
+  aktion          String
+  betragVorherCent Int?
+  betragNachherCent Int?
+  notiz           String?
+  zeitpunkt       DateTime @default(now())
+  veranstaltung   Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Cascade)
+
+  @@index([veranstaltungId])
 }
 
 // Statushistorie: dokumentiert jeden Statuswechsel mit Zeitpunkt (BR: Nachvollziehbarkeit).

@@ -1,11 +1,11 @@
 import { parseEuroToCents } from "./money";
-import { isValidDateInput, parseDateInput } from "./format";
+import { isValidDateInput, istZukunftsDatum, parseDateInput } from "./format";
 import {
   ANGEBOTSSTATUS,
   ANZAHLUNGSSTATUS,
+  BUCHUNGSSTATUS,
   KUNDENTYPEN,
   VERANSTALTUNGSSTATUS,
-  istUnverbindlich,
 } from "./options";
 import type { Errors } from "./forms";
 
@@ -171,9 +171,44 @@ export function validateBuchung(input: BuchungInput): Errors {
     }
   }
 
-  // BR01: Vor der Anzahlung sind nur unverbindliche Anfragen und Zusagen erlaubt.
-  if (!istUnverbindlich(input.status)) {
-    errors.status = "Verbindliche Buchungen sind erst nach der Anzahlung möglich (F-003).";
+  // Gültiger Statuswert. Ob ein Statuswechsel erlaubt ist (BR01/BR02), prüft die
+  // Server-Action, weil das von der Anzahlung und der Bestätigungsgrundlage abhängt.
+  if (input.status && !BUCHUNGSSTATUS.some((option) => option.value === input.status)) {
+    errors.status = "Bitte einen gültigen Status wählen.";
+  }
+
+  return errors;
+}
+
+export type AnzahlungInput = {
+  veranstaltungId: string;
+  betrag: string;
+  eingangAm: string;
+  notiz?: string;
+};
+
+export function validateAnzahlung(input: AnzahlungInput, heute: Date = new Date()): Errors {
+  const errors: Errors = {};
+
+  if (!input.veranstaltungId.trim()) {
+    errors.veranstaltungId = "Die Anzahlung braucht eine Veranstaltung.";
+  }
+
+  const cents = parseEuroToCents(input.betrag);
+  if (cents === null) {
+    errors.betrag = "Bitte den eingegangenen Betrag angeben.";
+  } else if (Number.isNaN(cents)) {
+    errors.betrag = "Bitte einen gültigen Betrag angeben, z. B. 3750,00.";
+  } else if (cents <= 0) {
+    errors.betrag = "Der Betrag muss größer als 0 sein.";
+  }
+
+  if (!input.eingangAm.trim()) {
+    errors.eingangAm = "Bitte das Datum des Zahlungseingangs angeben.";
+  } else if (!isValidDateInput(input.eingangAm)) {
+    errors.eingangAm = "Bitte ein gültiges Datum wählen.";
+  } else if (istZukunftsDatum(input.eingangAm, heute)) {
+    errors.eingangAm = "Der Zahlungseingang darf nicht in der Zukunft liegen. Bitte ein Datum bis heute wählen.";
   }
 
   return errors;

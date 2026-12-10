@@ -1,10 +1,21 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Calculator, Pencil, Plus } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Calculator,
+  CheckCircle2,
+  Lock,
+  Pencil,
+  Plus,
+  Receipt,
+  ShieldCheck,
+} from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { Badge, Card, CardHeader, DetailItem, PageHeader } from "@/components/ui";
 import { DeleteButton } from "@/components/delete-button";
 import { deleteVeranstaltung } from "@/app/veranstaltungen/actions";
+import { deleteAnzahlung } from "@/app/anzahlungen/actions";
 import {
   ANGEBOTSSTATUS,
   ANZAHLUNGSSTATUS,
@@ -14,9 +25,16 @@ import {
   optionTone,
 } from "@/lib/options";
 import { formatCents } from "@/lib/money";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDateTime, istZukunftsDatum } from "@/lib/format";
+import { berechneAnzahlung, summeAnzahlungenCent } from "@/lib/anzahlung";
 
 export const dynamic = "force-dynamic";
+
+const AKTION_LABEL: Record<string, string> = {
+  ERFASST: "Erfasst",
+  KORRIGIERT: "Korrigiert",
+  GELOESCHT: "Gelöscht",
+};
 
 export default async function VeranstaltungDetailPage({
   params,
@@ -35,12 +53,29 @@ export default async function VeranstaltungDetailPage({
         orderBy: { erstelltAm: "desc" },
         include: { dienstleister: { select: { id: true, firma: true } } },
       },
+      anzahlungen: { orderBy: [{ eingangAm: "asc" }, { erstelltAm: "asc" }] },
+      anzahlungEreignisse: { orderBy: { zeitpunkt: "desc" }, take: 12 },
     },
   });
 
   if (!veranstaltung) notFound();
 
+  const uebersicht = berechneAnzahlung(veranstaltung.budgetCent, summeAnzahlungenCent(veranstaltung.anzahlungen));
+  const heute = new Date();
+  const zukuenftigeCent = veranstaltung.anzahlungen.reduce(
+    (summe, anzahlung) => (istZukunftsDatum(anzahlung.eingangAm, heute) ? summe + anzahlung.betragCent : summe),
+    0,
+  );
   const prognoseCent = veranstaltung.buchungen.reduce((summe, buchung) => summe + (buchung.geplantCent ?? 0), 0);
+  const bestaetigtSummeCent = veranstaltung.buchungen.reduce(
+    (summe, buchung) => summe + (buchung.status === "BESTAETIGT" ? buchung.bestaetigtCent ?? 0 : 0),
+    0,
+  );
+  const hatBestaetigte = veranstaltung.buchungen.some((buchung) => buchung.status === "BESTAETIGT");
+  const fortschritt =
+    uebersicht.erforderlicheCent && uebersicht.erforderlicheCent > 0
+      ? Math.min(100, Math.round((uebersicht.eingegangenCent / uebersicht.erforderlicheCent) * 100))
+      : 0;
 
   return (
     <div>
@@ -52,11 +87,14 @@ export default async function VeranstaltungDetailPage({
             <Badge tone={optionTone(VERANSTALTUNGSSTATUS, veranstaltung.veranstaltungsstatus)}>
               {optionLabel(VERANSTALTUNGSSTATUS, veranstaltung.veranstaltungsstatus)}
             </Badge>
+            <Badge tone={optionTone(ANZAHLUNGSSTATUS, uebersicht.status)}>
+              {optionLabel(ANZAHLUNGSSTATUS, uebersicht.status)}
+            </Badge>
             <Badge tone={optionTone(ANGEBOTSSTATUS, veranstaltung.angebotsstatus)}>
               Angebot: {optionLabel(ANGEBOTSSTATUS, veranstaltung.angebotsstatus)}
             </Badge>
-            <Badge tone={optionTone(ANZAHLUNGSSTATUS, veranstaltung.anzahlungsstatus)}>
-              Anzahlung: {optionLabel(ANZAHLUNGSSTATUS, veranstaltung.anzahlungsstatus)}
+            <Badge tone={uebersicht.freigegeben ? "success" : "danger"}>
+              {uebersicht.freigegeben ? "Verbindliche Buchungen frei" : "Verbindliche Buchungen gesperrt"}
             </Badge>
           </span>
         }
@@ -83,8 +121,8 @@ export default async function VeranstaltungDetailPage({
         <div className="mb-6 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <p>
-            Diese Veranstaltung hat bereits Dienstleisteranfragen und kann deshalb nicht gelöscht werden. Bitte
-            entfernen Sie zuerst die zugehörigen Anfragen.
+            Diese Veranstaltung hat bereits Dienstleisterbuchungen und kann deshalb nicht gelöscht werden. Bitte
+            entfernen Sie zuerst die zugehörigen Buchungen.
           </p>
         </div>
       ) : null}
@@ -93,6 +131,20 @@ export default async function VeranstaltungDetailPage({
         <div className="mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <p>Die Veranstaltung konnte nicht gelöscht werden. Bitte versuchen Sie es erneut.</p>
+        </div>
+      ) : null}
+
+      {hatBestaetigte && !uebersicht.freigegeben ? (
+        <div className="mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <div>
+            <p className="font-medium">Konflikt: Anzahlung unter 30 % bei bereits bestätigten Buchungen</p>
+            <p className="mt-1 leading-relaxed">
+              Durch eine Budgetänderung oder Zahlungskorrektur liegt die Anzahlung unter der erforderlichen Grenze.
+              Bereits verbindlich bestätigte Buchungen bleiben bestehen und werden nicht automatisch aufgehoben. Neue
+              verbindliche Buchungen sind gesperrt, bis die Anzahlung wieder ausreicht.
+            </p>
+          </div>
         </div>
       ) : null}
 
@@ -107,7 +159,7 @@ export default async function VeranstaltungDetailPage({
                 {veranstaltung.teilnehmerzahl ? veranstaltung.teilnehmerzahl.toLocaleString("de-DE") : "—"}
               </span>
             </DetailItem>
-            <DetailItem label="Budget">
+            <DetailItem label="Auftragswert (Budget)">
               <span className="tabular-nums">{formatCents(veranstaltung.budgetCent)}</span>
             </DetailItem>
             <DetailItem label="Vendor-Cutoff">{formatDate(veranstaltung.vendorCutoff)}</DetailItem>
@@ -134,8 +186,174 @@ export default async function VeranstaltungDetailPage({
 
       <Card className="mt-6 overflow-hidden">
         <CardHeader
-          title="Dienstleister & Anfragen"
-          description="Unverbindliche Anfragen und ihre geplanten Kosten als Prognose. Verbindliche Buchungen folgen mit der Anzahlung (F-003)."
+          title="Anzahlung"
+          description="Erforderliche Kundenanzahlung: 30 % des Auftragswerts. Erst danach sind verbindliche Buchungen möglich."
+          actions={
+            <Link href={`/veranstaltungen/${veranstaltung.id}/anzahlungen/neu`} className="btn btn-primary">
+              <Plus className="h-4 w-4" />
+              Zahlungseingang erfassen
+            </Link>
+          }
+        />
+
+        <div className="grid gap-5 border-b border-line p-5 sm:grid-cols-2 lg:grid-cols-4">
+          <DetailItem label="Auftragswert">
+            <span className="tabular-nums">{formatCents(uebersicht.auftragswertCent)}</span>
+          </DetailItem>
+          <DetailItem label="Erforderliche Anzahlung (30 %)">
+            <span className="tabular-nums">{formatCents(uebersicht.erforderlicheCent)}</span>
+          </DetailItem>
+          <DetailItem label="Eingegangener Betrag">
+            <span className="tabular-nums text-emerald-700">{formatCents(uebersicht.eingegangenCent)}</span>
+          </DetailItem>
+          <DetailItem label="Fehlender Betrag">
+            <span className="tabular-nums text-accent-strong">{formatCents(uebersicht.fehlendCent)}</span>
+          </DetailItem>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line bg-surface-muted/40 px-5 py-4">
+          <div className="flex items-center gap-3">
+            {uebersicht.freigegeben ? (
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                <ShieldCheck className="h-4 w-4" />
+              </span>
+            ) : (
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-red-100 text-red-700">
+                <Lock className="h-4 w-4" />
+              </span>
+            )}
+            <div>
+              <p className="flex items-center gap-2 text-sm font-semibold text-ink">
+                {uebersicht.freigegeben ? "Verbindliche Buchungen freigegeben" : "Verbindliche Buchungen gesperrt"}
+                <Badge tone={optionTone(ANZAHLUNGSSTATUS, uebersicht.status)}>
+                  {optionLabel(ANZAHLUNGSSTATUS, uebersicht.status)}
+                </Badge>
+              </p>
+              <p className="mt-0.5 text-xs leading-relaxed text-ink-soft">
+                {uebersicht.freigegeben
+                  ? "Die erforderliche Anzahlung ist vollständig eingegangen."
+                  : uebersicht.sperrgrund}
+              </p>
+            </div>
+          </div>
+          <div className="w-full max-w-xs">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-line">
+              <div
+                className={uebersicht.freigegeben ? "h-full bg-emerald-500" : "h-full bg-accent"}
+                style={{ width: `${fortschritt}%` }}
+              />
+            </div>
+            <p className="mt-1 text-right text-xs tabular-nums text-muted">
+              {fortschritt} % der erforderlichen Anzahlung
+            </p>
+          </div>
+        </div>
+
+        {zukuenftigeCent > 0 ? (
+          <div className="border-b border-line bg-amber-50/60 px-5 py-3">
+            <p className="text-xs leading-relaxed text-amber-900">
+              <span className="font-medium">{formatCents(zukuenftigeCent)}</span> sind erst ab dem jeweiligen
+              Eingangsdatum angerechnet. Zahlungseingänge mit zukünftigem Datum zählen noch nicht zur erforderlichen
+              Anzahlung.
+            </p>
+          </div>
+        ) : null}
+
+        {veranstaltung.anzahlungen.length === 0 ? (
+          <p className="border-t border-line p-5 text-sm text-ink-soft">
+            Noch keine Zahlungseingänge erfasst. Eine Kundenzusage oder eine ausgestellte Rechnung zählt nicht als
+            Zahlungseingang.
+          </p>
+        ) : (
+          <>
+          <div className="overflow-x-auto border-t border-line">
+            <table className="w-full border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+                  <th className="px-5 py-3 font-medium">Eingang am</th>
+                  <th className="px-5 py-3 font-medium">Zahlungsreferenz</th>
+                  <th className="px-5 py-3 text-right font-medium">Betrag</th>
+                  <th className="px-5 py-3 text-right font-medium">Aktion</th>
+                </tr>
+              </thead>
+              <tbody>
+                {veranstaltung.anzahlungen.map((anzahlung) => (
+                  <tr
+                    key={anzahlung.id}
+                    className="border-b border-line/70 transition last:border-0 hover:bg-surface-muted/50"
+                  >
+                    <td className="px-5 py-3.5 tabular-nums text-ink-soft">{formatDate(anzahlung.eingangAm)}</td>
+                    <td className="px-5 py-3.5 text-ink-soft">{anzahlung.notiz ?? "—"}</td>
+                    <td className="px-5 py-3.5 text-right tabular-nums text-ink">
+                      <span className="inline-flex items-center justify-end gap-2">
+                        {formatCents(anzahlung.betragCent)}
+                        {istZukunftsDatum(anzahlung.eingangAm, heute) ? (
+                          <Badge tone="warning">Noch nicht angerechnet</Badge>
+                        ) : null}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center justify-end gap-2">
+                        <Link
+                          href={`/anzahlungen/${anzahlung.id}/bearbeiten`}
+                          className="btn btn-ghost px-2 py-1 text-xs"
+                          aria-label={`Zahlungseingang über ${formatCents(anzahlung.betragCent)} bearbeiten`}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          Bearbeiten
+                        </Link>
+                        <DeleteButton
+                          action={deleteAnzahlung}
+                          id={anzahlung.id}
+                          label="Löschen"
+                          message="Diesen Zahlungseingang wirklich löschen? Die Löschung wird in der Anzahlungshistorie dokumentiert."
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex justify-end border-t border-line px-5 py-3">
+            <Link href={`/veranstaltungen/${veranstaltung.id}/anzahlungen/neu`} className="btn btn-secondary">
+              <Plus className="h-4 w-4" />
+              Weitere Zahlung erfassen
+            </Link>
+          </div>
+          </>
+        )}
+
+        {veranstaltung.anzahlungEreignisse.length > 0 ? (
+          <div className="border-t border-line bg-surface-muted/30 px-5 py-4">
+            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted">
+              <Receipt className="h-3.5 w-3.5" />
+              Anzahlungshistorie
+            </p>
+            <ul className="mt-3 space-y-2">
+              {veranstaltung.anzahlungEreignisse.map((ereignis) => (
+                <li key={ereignis.id} className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-soft">
+                  <span>
+                    <span className="font-medium text-ink">{AKTION_LABEL[ereignis.aktion] ?? ereignis.aktion}</span>
+                    {ereignis.aktion === "KORRIGIERT"
+                      ? `: ${formatCents(ereignis.betragVorherCent)} → ${formatCents(ereignis.betragNachherCent)}`
+                      : ereignis.aktion === "GELOESCHT"
+                        ? `: ${formatCents(ereignis.betragVorherCent)}`
+                        : `: ${formatCents(ereignis.betragNachherCent)}`}
+                    {ereignis.notiz ? ` · ${ereignis.notiz}` : ""}
+                  </span>
+                  <span className="tabular-nums text-muted">{formatDateTime(ereignis.zeitpunkt)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </Card>
+
+      <Card className="mt-6 overflow-hidden">
+        <CardHeader
+          title="Dienstleister & Buchungen"
+          description="Unverbindliche Anfragen als Prognose und verbindlich bestätigte Buchungen getrennt."
           actions={
             <Link href={`/veranstaltungen/${veranstaltung.id}/dienstleister/neu`} className="btn btn-primary">
               <Plus className="h-4 w-4" />
@@ -157,6 +375,7 @@ export default async function VeranstaltungDetailPage({
                   <th className="px-5 py-3 font-medium">Leistung</th>
                   <th className="px-5 py-3 font-medium">Status</th>
                   <th className="px-5 py-3 text-right font-medium">Geplante Kosten</th>
+                  <th className="px-5 py-3 text-right font-medium">Bestätigte Kosten</th>
                   <th className="px-5 py-3 text-right font-medium">Aktion</th>
                 </tr>
               </thead>
@@ -180,14 +399,17 @@ export default async function VeranstaltungDetailPage({
                         {optionLabel(BUCHUNGSSTATUS, buchung.status)}
                       </Badge>
                     </td>
-                    <td className="px-5 py-3.5 text-right tabular-nums text-ink">
+                    <td className="px-5 py-3.5 text-right tabular-nums text-ink-soft">
                       {formatCents(buchung.geplantCent)}
+                    </td>
+                    <td className="px-5 py-3.5 text-right tabular-nums text-ink">
+                      {buchung.status === "BESTAETIGT" ? formatCents(buchung.bestaetigtCent) : "—"}
                     </td>
                     <td className="px-5 py-3.5 text-right">
                       <Link
                         href={`/buchungen/${buchung.id}/bearbeiten`}
                         className="btn btn-ghost px-2 py-1 text-xs"
-                        aria-label={`Anfrage für ${buchung.dienstleister.firma} bearbeiten`}
+                        aria-label={`Buchung für ${buchung.dienstleister.firma} bearbeiten`}
                       >
                         <Pencil className="h-3.5 w-3.5" />
                         Bearbeiten
@@ -212,13 +434,30 @@ export default async function VeranstaltungDetailPage({
                 </p>
                 <p className="mt-0.5 text-xs leading-relaxed text-ink-soft">
                   Unverbindliche Schätzung aus {veranstaltung.buchungen.length}{" "}
-                  {veranstaltung.buchungen.length === 1 ? "Anfrage" : "Anfragen"}. Noch nicht bestätigt oder bezahlt –
-                  verbindliche Kosten folgen mit der Anzahlung (F-003).
+                  {veranstaltung.buchungen.length === 1 ? "Buchung" : "Buchungen"}.
                 </p>
               </div>
             </div>
             <p className="font-display text-2xl font-semibold tabular-nums text-accent-strong">
               {formatCents(prognoseCent)}
+            </p>
+          </div>
+        ) : null}
+        {bestaetigtSummeCent > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line bg-emerald-50/60 px-5 py-4">
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                <CheckCircle2 className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-sm font-semibold text-ink">Verbindlich bestätigte Dienstleisterkosten</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-ink-soft">
+                  Summe der verbindlich bestätigten Buchungen.
+                </p>
+              </div>
+            </div>
+            <p className="font-display text-2xl font-semibold tabular-nums text-emerald-700">
+              {formatCents(bestaetigtSummeCent)}
             </p>
           </div>
         ) : null}

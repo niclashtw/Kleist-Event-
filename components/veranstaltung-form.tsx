@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { Field } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
-import { ANGEBOTSSTATUS, ANZAHLUNGSSTATUS, VERANSTALTUNGSARTEN, VERANSTALTUNGSSTATUS } from "@/lib/options";
+import { ANGEBOTSSTATUS, VERANSTALTUNGSARTEN, VERANSTALTUNGSSTATUS } from "@/lib/options";
 import type { FormState } from "@/lib/forms";
 
 type VeranstaltungAction = (state: FormState, formData: FormData) => Promise<FormState>;
@@ -109,26 +109,13 @@ export function VeranstaltungForm({
           </select>
         </Field>
 
-        <Field label="Anzahlungsstatus" htmlFor="anzahlungsstatus" error={state.errors.anzahlungsstatus}>
-          <select
-            id="anzahlungsstatus"
-            name="anzahlungsstatus"
-            className="select"
-            defaultValue={values.anzahlungsstatus ?? "OFFEN"}
-          >
-            {ANZAHLUNGSSTATUS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </Field>
       </div>
 
       <p className="rounded-xl border border-line bg-surface-muted/60 px-4 py-3 text-xs leading-relaxed text-ink-soft">
-        <span className="font-medium text-ink">Hinweis zu den Statusfeldern:</span> In F-001 sind Angebots-,
-        Veranstaltungs- und Anzahlungsstatus frei editierbar. Die automatische Prüfung der Geschäftsregeln
-        (Anzahlung, Budgetgrenze, Vendor-Cutoff) folgt in F-003 bis F-005.
+        <span className="font-medium text-ink">Hinweis zum Status:</span> Angebots- und Veranstaltungsstatus sind frei
+        wählbar. Der Status <span className="font-medium text-ink">Bestätigt</span> setzt voraus, dass die erforderliche
+        Anzahlung eingegangen ist. Der <span className="font-medium text-ink">Anzahlungsstatus</span> wird
+        automatisch aus dem Budget und den erfassten Zahlungseingängen berechnet und ist daher hier nicht editierbar.
       </p>
 
       <div className="flex items-center gap-3">

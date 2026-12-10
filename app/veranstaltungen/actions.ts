@@ -7,6 +7,7 @@ import { read, type FormState } from "@/lib/forms";
 import { parseEuroToCents } from "@/lib/money";
 import { parseDateInput, subtractDays } from "@/lib/format";
 import { hasErrors, validateVeranstaltung } from "@/lib/validation";
+import { berechneAnzahlung, summeAnzahlungenCent, syncAnzahlungsstatus } from "@/lib/anzahlung";
 
 function readVeranstaltung(formData: FormData): Record<string, string> {
   return {
@@ -19,9 +20,13 @@ function readVeranstaltung(formData: FormData): Record<string, string> {
     budget: read(formData, "budget"),
     angebotsstatus: read(formData, "angebotsstatus") || "OFFEN",
     veranstaltungsstatus: read(formData, "veranstaltungsstatus") || "GEPLANT",
-    anzahlungsstatus: read(formData, "anzahlungsstatus") || "OFFEN",
     vendorCutoff: read(formData, "vendorCutoff"),
   };
+}
+
+function budgetCentAus(budget: string): number | null {
+  const cents = parseEuroToCents(budget);
+  return cents === null || Number.isNaN(cents) ? null : cents;
 }
 
 function toData(values: Record<string, string>) {
@@ -33,7 +38,6 @@ function toData(values: Record<string, string>) {
   }
 
   const teilnehmerzahl = values.teilnehmerzahl ? Number(values.teilnehmerzahl) : null;
-  const budget = parseEuroToCents(values.budget);
 
   return {
     bezeichnung: values.bezeichnung,
@@ -41,14 +45,16 @@ function toData(values: Record<string, string>) {
     datum,
     ort: values.ort || null,
     teilnehmerzahl,
-    budgetCent: budget === null || Number.isNaN(budget) ? null : budget,
+    budgetCent: budgetCentAus(values.budget),
     angebotsstatus: values.angebotsstatus,
     veranstaltungsstatus: values.veranstaltungsstatus,
-    anzahlungsstatus: values.anzahlungsstatus,
     vendorCutoff,
     kundeId: values.kundeId,
   };
 }
+
+const BESTAETIGUNG_GESPERRT =
+  "Eine Veranstaltung kann erst nach Eingang der erforderlichen Anzahlung verbindlich bestätigt werden.";
 
 export async function createVeranstaltung(_prev: FormState, formData: FormData): Promise<FormState> {
   const values = readVeranstaltung(formData);
@@ -60,7 +66,7 @@ export async function createVeranstaltung(_prev: FormState, formData: FormData):
     budget: values.budget,
     angebotsstatus: values.angebotsstatus,
     veranstaltungsstatus: values.veranstaltungsstatus,
-    anzahlungsstatus: values.anzahlungsstatus,
+    anzahlungsstatus: "",
     vendorCutoff: values.vendorCutoff,
   });
 
@@ -69,9 +75,17 @@ export async function createVeranstaltung(_prev: FormState, formData: FormData):
     if (!kunde) errors.kundeId = "Der gewählte Kunde existiert nicht mehr.";
   }
 
+  // BR01: Eine neue Veranstaltung hat noch keine Anzahlung, eine sofortige verbindliche
+  // Bestätigung ist daher nicht möglich.
+  if (!hasErrors(errors) && values.veranstaltungsstatus === "BESTAETIGT") {
+    errors.veranstaltungsstatus = BESTAETIGUNG_GESPERRT;
+  }
+
   if (hasErrors(errors)) return { errors, values };
 
   const veranstaltung = await prisma.veranstaltung.create({ data: toData(values) });
+  // Der Anzahlungsstatus ist abgeleitet und wird nie aus dem Formular übernommen.
+  await syncAnzahlungsstatus(veranstaltung.id);
 
   revalidatePath("/veranstaltungen");
   revalidatePath("/");
@@ -92,7 +106,7 @@ export async function updateVeranstaltung(
     budget: values.budget,
     angebotsstatus: values.angebotsstatus,
     veranstaltungsstatus: values.veranstaltungsstatus,
-    anzahlungsstatus: values.anzahlungsstatus,
+    anzahlungsstatus: "",
     vendorCutoff: values.vendorCutoff,
   });
 
@@ -101,9 +115,37 @@ export async function updateVeranstaltung(
     if (!kunde) errors.kundeId = "Der gewählte Kunde existiert nicht mehr.";
   }
 
+  const bestehend = await prisma.veranstaltung.findUnique({
+    where: { id },
+    select: { veranstaltungsstatus: true },
+  });
+  if (!bestehend) {
+    errors.bezeichnung = "Die Veranstaltung existiert nicht mehr.";
+  }
+
+  // BR01: Beim Wechsel *in* den Status "Bestätigt" muss die Anzahlung eingegangen sein.
+  // Eine bereits bestätigte Veranstaltung bleibt bestätigt (keine automatische Aufhebung).
+  if (
+    !hasErrors(errors) &&
+    bestehend &&
+    values.veranstaltungsstatus === "BESTAETIGT" &&
+    bestehend.veranstaltungsstatus !== "BESTAETIGT"
+  ) {
+    const anzahlungen = await prisma.anzahlung.findMany({
+      where: { veranstaltungId: id },
+      select: { betragCent: true },
+    });
+    const uebersicht = berechneAnzahlung(budgetCentAus(values.budget), summeAnzahlungenCent(anzahlungen));
+    if (!uebersicht.freigegeben) {
+      errors.veranstaltungsstatus = BESTAETIGUNG_GESPERRT;
+    }
+  }
+
   if (hasErrors(errors)) return { errors, values };
 
   await prisma.veranstaltung.update({ where: { id }, data: toData(values) });
+  // Anzahlungsstatus aus Budget und erfassten Zahlungen neu ableiten.
+  await syncAnzahlungsstatus(id);
 
   revalidatePath("/veranstaltungen");
   revalidatePath(`/veranstaltungen/${id}`);

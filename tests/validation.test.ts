@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { validateBuchung, validateDienstleister, validateKunde, validateVeranstaltung } from "@/lib/validation";
+import {
+  validateAnzahlung,
+  validateBuchung,
+  validateDienstleister,
+  validateKunde,
+  validateVeranstaltung,
+} from "@/lib/validation";
 
 describe("validateKunde", () => {
   it("verlangt einen Namen", () => {
@@ -81,7 +87,7 @@ describe("validateDienstleister", () => {
   });
 });
 
-describe("validateBuchung (BR01)", () => {
+describe("validateBuchung", () => {
   const basis = {
     leistung: "Abendbuffet",
     dienstleisterId: "dienstleister-1",
@@ -106,9 +112,42 @@ describe("validateBuchung (BR01)", () => {
     expect(validateBuchung({ ...basis, status: "ZUGESAGT" }).status).toBeUndefined();
   });
 
-  it("lehnt verbindliche Status ab (BR01)", () => {
-    expect(validateBuchung({ ...basis, status: "BESTAETIGT" }).status).toBeDefined();
-    expect(validateBuchung({ ...basis, status: "DURCHGEFUEHRT" }).status).toBeDefined();
-    expect(validateBuchung({ ...basis, status: "BEZAHLT" }).status).toBeDefined();
+  it("akzeptiert gueltige Statuswerte und lehnt unbekannte ab", () => {
+    // Ob ein Statuswechsel zulaessig ist (BR01/BR02), prueft die Server-Action.
+    expect(validateBuchung({ ...basis, status: "ANGEFRAGT" }).status).toBeUndefined();
+    expect(validateBuchung({ ...basis, status: "ZUGESAGT" }).status).toBeUndefined();
+    expect(validateBuchung({ ...basis, status: "BESTAETIGT" }).status).toBeUndefined();
+    expect(validateBuchung({ ...basis, status: "QUATSCH" }).status).toBeDefined();
+  });
+});
+
+describe("validateAnzahlung", () => {
+  const basis = {
+    veranstaltungId: "veranstaltung-1",
+    betrag: "3750,00",
+    eingangAm: "2020-05-01",
+  };
+
+  it("akzeptiert einen gueltigen Zahlungseingang", () => {
+    expect(validateAnzahlung(basis)).toEqual({});
+  });
+
+  it("verlangt einen positiven Betrag", () => {
+    expect(validateAnzahlung({ ...basis, betrag: "" }).betrag).toBeDefined();
+    expect(validateAnzahlung({ ...basis, betrag: "0" }).betrag).toBeDefined();
+    expect(validateAnzahlung({ ...basis, betrag: "-10" }).betrag).toBeDefined();
+    expect(validateAnzahlung({ ...basis, betrag: "abc" }).betrag).toBeDefined();
+  });
+
+  it("verlangt ein gueltiges Eingangsdatum", () => {
+    expect(validateAnzahlung({ ...basis, eingangAm: "" }).eingangAm).toBeDefined();
+    expect(validateAnzahlung({ ...basis, eingangAm: "2027-02-31" }).eingangAm).toBeDefined();
+  });
+
+  it("lehnt zukuenftige Zahlungseingaenge ab, erlaubt heute und Vergangenheit", () => {
+    const heute = new Date("2020-05-10T12:00:00");
+    expect(validateAnzahlung({ ...basis, eingangAm: "2020-05-11" }, heute).eingangAm).toBeDefined();
+    expect(validateAnzahlung({ ...basis, eingangAm: "2020-05-10" }, heute).eingangAm).toBeUndefined();
+    expect(validateAnzahlung({ ...basis, eingangAm: "2020-05-09" }, heute).eingangAm).toBeUndefined();
   });
 });

@@ -4,6 +4,8 @@ import { ensureGewerke } from "../lib/gewerke";
 
 // Ausschliesslich fiktive Beispieldaten. Keine echten Personen oder Firmen.
 async function main() {
+  await prisma.anzahlungEreignis.deleteMany();
+  await prisma.anzahlung.deleteMany();
   await prisma.buchungStatusEreignis.deleteMany();
   await prisma.buchung.deleteMany();
   await prisma.veranstaltung.deleteMany();
@@ -167,6 +169,26 @@ async function main() {
       anzahlungsstatus: "OFFEN",
       vendorCutoff: new Date("2027-05-22T00:00:00"),
       kundeId: hafenlicht.id,
+    },
+  });
+
+  // Tatsächliche Zahlungseingänge (F-003) passend zum jeweiligen Anzahlungsstatus.
+  // Der Anzahlungsstatus wird in der App abgeleitet; hier werden konsistente Beispieldaten
+  // gesetzt. Erforderlich sind 30 % des Auftragswerts.
+  await prisma.anzahlung.create({
+    data: {
+      veranstaltungId: jahresauftakt.id,
+      betragCent: 400000,
+      eingangAm: new Date("2026-11-20T00:00:00"),
+      notiz: "Teilzahlung per Überweisung (Beispiel).",
+    },
+  });
+  await prisma.anzahlung.create({
+    data: {
+      veranstaltungId: silberhochzeit.id,
+      betragCent: 285000,
+      eingangAm: new Date("2026-12-05T00:00:00"),
+      notiz: "Vollständige Anzahlung (Beispiel).",
     },
   });
 

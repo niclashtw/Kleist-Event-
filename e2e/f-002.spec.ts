@@ -45,7 +45,7 @@ test("End-to-End: Kunde, Veranstaltung, Dienstleister, Anfrage, Status und Progn
   await expect(page.getByRole("cell", { name: "Angefragt" })).toBeVisible();
 
   // 6) Status von "Angefragt" auf "Zugesagt" aendern.
-  await page.getByRole("link", { name: "Anfrage für E2E Tafelwerk bearbeiten" }).click();
+  await page.getByRole("link", { name: "Buchung für E2E Tafelwerk bearbeiten" }).click();
   await page.getByLabel("Status").selectOption({ label: "Zugesagt" });
   await page.getByRole("button", { name: "Änderungen speichern" }).click();
 

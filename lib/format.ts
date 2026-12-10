@@ -4,6 +4,21 @@ const dateFormatter = new Intl.DateTimeFormat("de-DE", {
   year: "numeric",
 });
 
+const dateTimeFormatter = new Intl.DateTimeFormat("de-DE", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+export function formatDateTime(value: Date | string | null | undefined): string {
+  if (!value) return "—";
+  const date = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return "—";
+  return dateTimeFormatter.format(date);
+}
+
 export function formatDate(value: Date | string | null | undefined): string {
   if (!value) return "—";
   const date = typeof value === "string" ? new Date(value) : value;
@@ -42,6 +57,22 @@ export function isValidDateInput(value: string | null | undefined): boolean {
 /** Zieht eine Anzahl Tage von einem Datum ab (fuer den Vendor-Cutoff, BR04: 21 Tage). */
 export function subtractDays(date: Date, days: number): Date {
   return new Date(date.getTime() - days * 24 * 60 * 60 * 1000);
+}
+
+/** Setzt eine Zeitangabe auf den Tagesbeginn (00:00 Uhr, lokal) zurück. */
+export function toStartOfDay(value: Date): Date {
+  return new Date(value.getFullYear(), value.getMonth(), value.getDate());
+}
+
+/**
+ * Prueft, ob ein Datum nach dem heutigen Tag liegt (nur Kalendertag, ohne Uhrzeit).
+ * Leere oder ungueltige Werte gelten als nicht zukuenftig.
+ */
+export function istZukunftsDatum(value: Date | string | null | undefined, heute: Date = new Date()): boolean {
+  if (value === null || value === undefined) return false;
+  const date = typeof value === "string" ? parseDateInput(value) : value;
+  if (!date || Number.isNaN(date.getTime())) return false;
+  return toStartOfDay(date).getTime() > toStartOfDay(heute).getTime();
 }
 
 /** Wandelt ein Date in "YYYY-MM-DD" fuer das Eingabefeld um. */

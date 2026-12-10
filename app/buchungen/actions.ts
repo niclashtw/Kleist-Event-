@@ -6,7 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { read, type FormState } from "@/lib/forms";
 import { parseEuroToCents } from "@/lib/money";
 import { hasErrors, validateBuchung } from "@/lib/validation";
-import { istUnverbindlich } from "@/lib/options";
+import { istBestaetigungsgrundlageErlaubt, istStatusWechselErlaubt } from "@/lib/options";
+import { ladeAnzahlungsuebersicht } from "@/lib/anzahlung";
 
 function readBuchung(formData: FormData): Record<string, string> {
   return {
@@ -15,6 +16,8 @@ function readBuchung(formData: FormData): Record<string, string> {
     veranstaltungId: read(formData, "veranstaltungId"),
     geplant: read(formData, "geplant"),
     status: read(formData, "status") || "ANGEFRAGT",
+    bestaetigt: read(formData, "bestaetigt"),
+    bestaetigungsgrundlage: read(formData, "bestaetigungsgrundlage"),
   };
 }
 
@@ -80,6 +83,51 @@ export async function updateBuchung(id: string, _prev: FormState, formData: Form
     return { errors, values };
   }
 
+  // Ungültige Statuswechsel serverseitig verhindern.
+  if (values.status !== bestehend.status && !istStatusWechselErlaubt(bestehend.status, values.status)) {
+    errors.status = "Dieser Statuswechsel ist nicht zulässig.";
+    return { errors, values };
+  }
+
+  const wirdBestaetigt = values.status === "BESTAETIGT" && bestehend.status !== "BESTAETIGT";
+
+  let bestaetigtCent = bestehend.bestaetigtCent;
+  let bestaetigungsgrundlage = bestehend.bestaetigungsgrundlage;
+  let bestaetigtAm = bestehend.bestaetigtAm;
+
+  if (wirdBestaetigt) {
+    // BR01: Verbindliche Buchungen erst nach Eingang der erforderlichen Anzahlung.
+    const uebersicht = await ladeAnzahlungsuebersicht(bestehend.veranstaltungId);
+    if (!uebersicht.freigegeben) {
+      errors.status =
+        uebersicht.sperrgrund ?? "Die erforderliche Anzahlung ist noch nicht vollständig eingegangen.";
+      return { errors, values };
+    }
+
+    // BR02: Eine mündliche Zusage reicht nicht; der beidseitig unterschriebene Vertrag
+    // muss ausdrücklich erfasst werden.
+    if (!istBestaetigungsgrundlageErlaubt(values.bestaetigungsgrundlage)) {
+      errors.bestaetigungsgrundlage =
+        "Für die verbindliche Bestätigung wird der beidseitig unterschriebene Vertrag benötigt.";
+      return { errors, values };
+    }
+
+    // Bei der Bestätigung werden die tatsächlich vereinbarten Kosten erfasst.
+    const cents = parseEuroToCents(values.bestaetigt);
+    if (cents === null || Number.isNaN(cents)) {
+      errors.bestaetigt = "Bitte die tatsächlich vereinbarten Kosten angeben.";
+      return { errors, values };
+    }
+    if (cents < 0) {
+      errors.bestaetigt = "Die bestätigten Kosten dürfen nicht negativ sein.";
+      return { errors, values };
+    }
+
+    bestaetigtCent = cents;
+    bestaetigungsgrundlage = values.bestaetigungsgrundlage;
+    bestaetigtAm = new Date();
+  }
+
   await prisma.buchung.update({
     where: { id },
     data: {
@@ -87,11 +135,12 @@ export async function updateBuchung(id: string, _prev: FormState, formData: Form
       geplantCent: geplantCent(values.geplant),
       status: values.status,
       dienstleisterId: values.dienstleisterId,
+      ...(wirdBestaetigt ? { bestaetigtCent, bestaetigungsgrundlage, bestaetigtAm } : {}),
     },
   });
 
   // Jeder Statuswechsel wird mit Zeitpunkt in der Historie dokumentiert.
-  if (values.status !== bestehend.status && istUnverbindlich(values.status)) {
+  if (values.status !== bestehend.status) {
     await prisma.buchungStatusEreignis.create({ data: { buchungId: id, status: values.status } });
   }
 

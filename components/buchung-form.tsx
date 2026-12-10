@@ -1,12 +1,15 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Field } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
-import { unverbindlicheBuchungsstatus } from "@/lib/options";
+import { BESTAETIGUNGSGRUNDLAGEN, BUCHUNGSSTATUS, optionLabel, unverbindlicheBuchungsstatus } from "@/lib/options";
+import { formatCents, parseEuroToCents } from "@/lib/money";
 import type { FormState } from "@/lib/forms";
 
 type BuchungAction = (state: FormState, formData: FormData) => Promise<FormState>;
+
+const BESTAETIGT_OPTION = BUCHUNGSSTATUS.find((option) => option.value === "BESTAETIGT");
 
 export function BuchungForm({
   action,
@@ -14,6 +17,8 @@ export function BuchungForm({
   dienstleister,
   veranstaltungId,
   zeigeStatus = false,
+  darfBestaetigen = false,
+  sperrgrund,
   submitLabel = "Anfrage speichern",
 }: {
   action: BuchungAction;
@@ -21,13 +26,33 @@ export function BuchungForm({
   dienstleister: Array<{ id: string; firma: string }>;
   veranstaltungId: string;
   zeigeStatus?: boolean;
+  darfBestaetigen?: boolean;
+  sperrgrund?: string | null;
   submitLabel?: string;
 }) {
   const [state, formAction] = useActionState(action, initial);
   const values = state.values;
+  const warBestaetigt = initial.values.status === "BESTAETIGT";
+  const [status, setStatus] = useState(values.status ?? "ANGEFRAGT");
+  const [prevState, setPrevState] = useState(state);
+  const [formVersion, setFormVersion] = useState(0);
+
+  // Nach jeder Server-Action setzt React das Formular zurück. Damit die Felder dabei nicht
+  // auf veraltete Werte zurückspringen (z. B. der Status auf "Angefragt"), wird das Formular
+  // bei jedem neuen Ergebnis neu aufgebaut und aus den zurückgegebenen Werten initialisiert.
+  if (prevState !== state) {
+    setPrevState(state);
+    setFormVersion(formVersion + 1);
+    setStatus(state.values.status ?? "ANGEFRAGT");
+  }
+
+  const statusOptionen = unverbindlicheBuchungsstatus();
+  if ((darfBestaetigen || warBestaetigt) && BESTAETIGT_OPTION) statusOptionen.push(BESTAETIGT_OPTION);
+
+  const zeigtBestaetigung = status === "BESTAETIGT" && !warBestaetigt;
 
   return (
-    <form action={formAction} className="flex flex-col gap-6" noValidate>
+    <form key={formVersion} action={formAction} className="flex flex-col gap-6" noValidate>
       <input type="hidden" name="veranstaltungId" value={veranstaltungId} />
 
       <div className="grid gap-5 sm:grid-cols-2">
@@ -75,8 +100,14 @@ export function BuchungForm({
 
         {zeigeStatus ? (
           <Field label="Status" htmlFor="status" error={state.errors.status}>
-            <select id="status" name="status" className="select" defaultValue={values.status ?? "ANGEFRAGT"}>
-              {unverbindlicheBuchungsstatus().map((option) => (
+            <select
+              id="status"
+              name="status"
+              className="select"
+              defaultValue={values.status ?? "ANGEFRAGT"}
+              onChange={(event) => setStatus(event.target.value)}
+            >
+              {statusOptionen.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
@@ -96,10 +127,71 @@ export function BuchungForm({
         )}
       </div>
 
-      <p className="rounded-xl border border-line bg-surface-muted/60 px-4 py-3 text-xs leading-relaxed text-ink-soft">
-        <span className="font-medium text-ink">Unverbindliche Anfrage:</span> Die geplanten Kosten sind eine Prognose.
-        Verbindliche Buchungen und Anzahlungen folgen erst mit der Anzahlung (F-003).
-      </p>
+      {zeigeStatus && zeigtBestaetigung ? (
+        <div className="grid gap-5 rounded-xl border border-accent/30 bg-accent-soft/40 p-5 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <p className="text-sm font-semibold text-ink">Verbindliche Bestätigung</p>
+            <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+              Erfasst die tatsächlich vereinbarten Kosten und die Bestätigungsgrundlage. Eine mündliche Zusage genügt
+              nicht.
+            </p>
+          </div>
+
+          <Field
+            label="Bestätigte Kosten (€)"
+            htmlFor="bestaetigt"
+            required
+            error={state.errors.bestaetigt}
+            hint="Die tatsächlich mit dem Dienstleister vereinbarten Kosten."
+          >
+            <input
+              id="bestaetigt"
+              name="bestaetigt"
+              inputMode="decimal"
+              className="input tabular-nums"
+              defaultValue={values.bestaetigt ?? values.geplant ?? ""}
+            />
+          </Field>
+
+          <Field label="Bestätigungsgrundlage" htmlFor="bestaetigungsgrundlage" required error={state.errors.bestaetigungsgrundlage}>
+            <select
+              id="bestaetigungsgrundlage"
+              name="bestaetigungsgrundlage"
+              className="select"
+              defaultValue={values.bestaetigungsgrundlage ?? ""}
+            >
+              <option value="">Bitte wählen…</option>
+              {BESTAETIGUNGSGRUNDLAGEN.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+      ) : null}
+
+      {zeigeStatus && warBestaetigt ? (
+        <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs leading-relaxed text-emerald-900">
+          <span className="font-medium">Bereits verbindlich bestätigt.</span> Bestätigte Kosten:{" "}
+          {formatCents(parseEuroToCents(initial.values.bestaetigt))} · Grundlage:{" "}
+          {optionLabel(BESTAETIGUNGSGRUNDLAGEN, initial.values.bestaetigungsgrundlage)}
+        </p>
+      ) : null}
+
+      {zeigeStatus && !darfBestaetigen && !warBestaetigt ? (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900">
+          <span className="font-medium">Verbindliche Bestätigung gesperrt:</span>{" "}
+          {sperrgrund ?? "Die erforderliche Anzahlung ist noch nicht vollständig eingegangen."}
+        </p>
+      ) : null}
+
+      {!zeigeStatus ? (
+        <p className="rounded-xl border border-line bg-surface-muted/60 px-4 py-3 text-xs leading-relaxed text-ink-soft">
+          <span className="font-medium text-ink">Unverbindliche Anfrage:</span> Die geplanten Kosten sind eine Prognose.
+          Verbindliche Buchungen sind erst nach Eingang der erforderlichen Anzahlung möglich.
+        </p>
+      ) : null}
 
       <div className="flex items-center gap-3">
         <SubmitButton>{submitLabel}</SubmitButton>

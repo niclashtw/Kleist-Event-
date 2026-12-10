@@ -25,8 +25,8 @@ export const VERANSTALTUNGSSTATUS: Option[] = [
 
 export const ANZAHLUNGSSTATUS: Option[] = [
   { value: "OFFEN", label: "Offen", tone: "neutral" },
-  { value: "ANGEZAHLT", label: "Angezahlt", tone: "warning" },
-  { value: "BEZAHLT", label: "Bezahlt", tone: "success" },
+  { value: "ANGEZAHLT", label: "Teilweise eingegangen", tone: "warning" },
+  { value: "BEZAHLT", label: "Anzahlung vollständig eingegangen", tone: "success" },
 ];
 
 export const VERANSTALTUNGSARTEN: Option[] = [
@@ -76,6 +76,31 @@ export function istUnverbindlich(status: string | null | undefined): boolean {
 
 export function unverbindlicheBuchungsstatus(): Option[] {
   return BUCHUNGSSTATUS.filter((option) => istUnverbindlich(option.value));
+}
+
+// Erlaubte Buchungsstatus-Wechsel in F-003. DURCHGEFUEHRT und BEZAHLT folgen erst mit
+// F-004; eine einmal verbindliche Bestaetigung bleibt in F-003 bestehen (Absage/Storno
+// ist F-010). Unveraenderte Status sind immer erlaubt (Bearbeiten von Leistung/Kosten).
+export const BUCHUNGSSTATUS_WECHSEL: Record<string, string[]> = {
+  ANGEFRAGT: ["ANGEFRAGT", "ZUGESAGT", "BESTAETIGT"],
+  ZUGESAGT: ["ANGEFRAGT", "ZUGESAGT", "BESTAETIGT"],
+  BESTAETIGT: ["BESTAETIGT"],
+};
+
+export function istStatusWechselErlaubt(von: string, nach: string): boolean {
+  return (BUCHUNGSSTATUS_WECHSEL[von] ?? []).includes(nach);
+}
+
+// Bestaetigungsgrundlage laut BR02. Fuer die erstmalige verbindliche Bestaetigung ist nur
+// der beidseitig unterschriebene Vertrag zulaessig. Die schriftliche Bestaetigung nennt
+// BR02 ausschliesslich fuer Aenderungen; ob sie fuer die Erstbuchung genuegt, laesst die
+// SPEC ausdruecklich offen und wird daher nicht zugelassen (Vertragsverwaltung: F-008).
+export const BESTAETIGUNGSGRUNDLAGEN: Option[] = [
+  { value: "VERTRAG_UNTERSCHRIEBEN", label: "Beidseitig unterschriebener Vertrag" },
+];
+
+export function istBestaetigungsgrundlageErlaubt(value: string | null | undefined): boolean {
+  return BESTAETIGUNGSGRUNDLAGEN.some((option) => option.value === value);
 }
 
 export function zuverlaessigkeitLabel(wert: number | null | undefined): string {
