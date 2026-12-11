@@ -1,5 +1,13 @@
 import { parseEuroToCents } from "./money";
-import { isValidDateInput, istZukunftsDatum } from "./format";
+import {
+  berlinerWanduhrZuUtc,
+  deutscherKalendertag,
+  isValidDateInput,
+  isValidTimeInput,
+  istZukunftsDatum,
+  parseDateInput,
+  parseTimeInput,
+} from "./format";
 import {
   ANGEBOTSSTATUS,
   ANZAHLUNGSSTATUS,
@@ -263,4 +271,100 @@ export function validateAufgabe(input: AufgabeInput): Errors {
   }
 
   return errors;
+}
+
+export const TERMIN_BEZEICHNUNG_MAX = 200;
+export const TERMIN_BESCHREIBUNG_MAX = 2000;
+export const TERMIN_ORT_MAX = 200;
+
+export type TerminInput = {
+  bezeichnung: string;
+  beschreibung: string;
+  datum: string;
+  beginn: string;
+  ende: string;
+  ueberMitternacht: string;
+  ort: string;
+  veranstaltungId: string;
+};
+
+/**
+ * Validiert einen Termin. Bezeichnung, Datum und Beginn sind Pflicht, Ende/Ort/Beschreibung
+ * optional. Bei angegebener Endzeit muss sie nach dem Beginn liegen; die Option "endet am
+ * naechsten Tag" erlaubt bewusst eine Endzeit vor dem Beginn (Termin ueber Mitternacht).
+ * Nicht existierende lokale Uhrzeiten (Sommerzeitluecke) werden abgelehnt. Ob die Veranstaltung
+ * existiert, prueft die Server-Action (Datenbankzugriff).
+ */
+export function validateTermin(input: TerminInput): Errors {
+  const errors: Errors = {};
+
+  const bezeichnung = input.bezeichnung.trim();
+  if (!bezeichnung) {
+    errors.bezeichnung = "Bitte eine Terminbezeichnung angeben.";
+  } else if (bezeichnung.length > TERMIN_BEZEICHNUNG_MAX) {
+    errors.bezeichnung = `Die Bezeichnung darf höchstens ${TERMIN_BEZEICHNUNG_MAX} Zeichen enthalten.`;
+  }
+
+  if (input.beschreibung.trim().length > TERMIN_BESCHREIBUNG_MAX) {
+    errors.beschreibung = `Die Beschreibung darf höchstens ${TERMIN_BESCHREIBUNG_MAX} Zeichen enthalten.`;
+  }
+
+  if (input.ort.trim().length > TERMIN_ORT_MAX) {
+    errors.ort = `Der Ort darf höchstens ${TERMIN_ORT_MAX} Zeichen enthalten.`;
+  }
+
+  if (!input.datum.trim()) {
+    errors.datum = "Bitte ein Datum wählen.";
+  } else if (!isValidDateInput(input.datum)) {
+    errors.datum = "Bitte ein gültiges Datum wählen.";
+  }
+
+  const datum = parseDateInput(input.datum);
+
+  if (!input.beginn.trim()) {
+    errors.beginn = "Bitte eine Beginnzeit angeben.";
+  } else if (!isValidTimeInput(input.beginn)) {
+    errors.beginn = "Bitte eine gültige Uhrzeit im Format HH:mm angeben.";
+  } else if (datum && !uhrzeitExistiert(datum, parseTimeInput(input.beginn)!)) {
+    errors.beginn = "Diese Uhrzeit existiert am gewählten Datum nicht (Zeitumstellung). Bitte eine andere Uhrzeit wählen.";
+  }
+
+  const beginnMinuten = parseTimeInput(input.beginn);
+  const ueberMitternacht = input.ueberMitternacht === "on" || input.ueberMitternacht === "1";
+
+  if (input.ende.trim()) {
+    if (!isValidTimeInput(input.ende)) {
+      errors.ende = "Bitte eine gültige Uhrzeit im Format HH:mm angeben.";
+    } else {
+      const endeMinuten = parseTimeInput(input.ende)!;
+      if (datum && !uhrzeitExistiert(datum, endeMinuten, ueberMitternacht ? 1 : 0)) {
+        errors.ende = "Diese Uhrzeit existiert am gewählten Datum nicht (Zeitumstellung). Bitte eine andere Uhrzeit wählen.";
+      } else if (
+        beginnMinuten !== null &&
+        !ueberMitternacht &&
+        endeMinuten <= beginnMinuten
+      ) {
+        errors.ende = "Die Endzeit muss nach der Beginnzeit liegen. Für Termine über Mitternacht bitte „Endet am nächsten Tag“ wählen.";
+      }
+    }
+  }
+
+  if (!input.veranstaltungId.trim()) {
+    errors.veranstaltungId = "Bitte eine Veranstaltung auswählen.";
+  }
+
+  return errors;
+}
+
+/** Prueft, ob eine lokale Berliner Uhrzeit am Kalendertag existiert (mit optionalem Tagesversatz). */
+function uhrzeitExistiert(datum: Date, minuten: number, tagesversatz = 0): boolean {
+  const { jahr, monat, tag } = deutscherKalendertag(datum);
+  const basis = new Date(Date.UTC(jahr, monat - 1, tag + tagesversatz));
+  return berlinerWanduhrZuUtc(
+    basis.getUTCFullYear(),
+    basis.getUTCMonth() + 1,
+    basis.getUTCDate(),
+    Math.floor(minuten / 60),
+    minuten % 60,
+  ).ok;
 }

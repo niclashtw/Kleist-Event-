@@ -47,8 +47,35 @@ model Veranstaltung {
   budgetFreigaben      BudgetFreigabe[]
   risikoakzeptanzen    Risikoakzeptanz[]
   aufgaben             Aufgabe[]
+  termine              Termin[]
 
   @@index([kundeId])
+}
+
+// Termin: veranstaltungsbezogenes Ereignis (z. B. Briefing, Besichtigung, Nachbesprechung).
+// Datum und Beginn sind Pflicht, Ende/Ort/Beschreibung optional. Datum wird als deutscher
+// Kalendertag (UTC-Mitternacht) gespeichert, die Uhrzeiten als Minuten seit lokaler
+// Mitternacht (Europe/Berlin). So bleibt die Speicherung unabhaengig von der Server-Zeitzone.
+// endeTagesversatz = 1 bildet Termine ueber Mitternacht ab (Ende am Folgetag). Es gibt bewusst
+// keinen Terminstatus; vergangen/zukuenftig wird aus Datum und Uhrzeit abgeleitet. Termine sind
+// unabhaengig von Veranstaltungs-, Buchungs- und Aufgabenstatus und loesen keine Statuswechsel
+// aus. onDelete: Restrict schuetzt eine Veranstaltung mit Terminen vor versehentlichem Loeschen.
+model Termin {
+  id               String        @id @default(cuid())
+  bezeichnung      String
+  beschreibung     String?
+  datum            DateTime
+  beginnMinuten    Int
+  endeMinuten      Int?
+  endeTagesversatz Int           @default(0)
+  ort              String?
+  erstelltAm       DateTime      @default(now())
+  geaendertAm      DateTime      @updatedAt
+  veranstaltungId  String
+  veranstaltung    Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Restrict)
+
+  @@index([veranstaltungId])
+  @@index([datum])
 }
 
 // Aufgabe: veranstaltungsbezogene organisatorische Taetigkeit ("Offen" oder "Erledigt").

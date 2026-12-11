@@ -52,6 +52,7 @@
 | 10.12.2026 | Auch `veranstaltungsstatus = BESTAETIGT` ist BR01-gated | Verhindert die Umgehung über die Veranstaltungsbearbeitung (F-001). Eine bereits bestätigte Veranstaltung bleibt bestätigt und wird nicht automatisch zurückgesetzt. |
 | 10.12.2026 | Status „Bezahlt" bezieht sich ausschließlich auf die Anzahlung | Vermeidet die Suggestion, alle Kundenrechnungen seien beglichen; die Rechnungsverwaltung folgt mit F-009. |
 | 10.12.2026 | Zahlungseingänge mit zukünftigem Datum werden abgelehnt; bestehende werden erst ab dem Eingangstag angerechnet | Geld kann nicht vor dem tatsächlichen Eingang gezählt werden. Serverseitige Prüfung plus `max` im Datumsfeld; Datum einheitlich als TT.MM.JJJJ. |
+| 11.12.2026 | Termine speichern Datum (deutscher Kalendertag) und Uhrzeit (Minuten seit Mitternacht) getrennt; echte UTC-Zeitpunkte werden daraus berechnet | Unabhängig von der Server-Zeitzone; Sommer-/Winterzeit wird über `Intl`/Europe/Berlin geprüft. Fehlende Uhrzeiten beim Wechsel zur Sommerzeit werden abgelehnt, mehrdeutige auf das erste Vorkommen aufgelöst. |
 
 ## Designentscheidungen
 
@@ -373,6 +374,69 @@ F-003 bis F-005 müssen die Prüfungen ergänzen und die Felder entsprechend abs
   unabhängig vom Status sichtbar und bearbeitbar. Wird eine Veranstaltung wieder aktiv, erscheinen
   ihre offenen Aufgaben automatisch wieder in der regulären Übersicht.
 - **Migration:** Additive Migration `20261210215929_add_aufgabe`; bestehende Daten bleiben erhalten.
+
+## F-007 – Veranstaltungsbezogene Terminverwaltung
+
+- **Entität `Termin` (SPEC-Attribute):** Die SPEC.md nennt „Termin-ID, Art, Datum, Uhrzeit,
+  Beschreibung". Umgesetzt als `id`, `bezeichnung` (freie Texteingabe, bildet „Art" ab, da die
+  SPEC keine feste Kategorienliste vorgibt), `beschreibung` (optional), `datum`, `beginnMinuten`,
+  `endeMinuten` (optional) und `ort` (optional, nicht SPEC-vorgegeben). Jeder Termin gehört
+  zwingend zu genau einer Veranstaltung (`veranstaltungId`, `onDelete: Restrict`).
+- **Zeitmodell (Implementierungsentscheidung):** Datum wird als deutscher Kalendertag
+  (UTC-Mitternacht) gespeichert, Uhrzeiten als Minuten seit lokaler Mitternacht (Europe/Berlin).
+  Das ist unabhängig von der Server-Zeitzone und vermeidet Gleitkommazahlen. Für Vergleiche
+  (vergangen, laufend, Sortierung, Überschneidungen) wird aus Datum + Uhrzeit ein echter
+  UTC-Zeitpunkt berechnet (`berlinerWanduhrZuUtc` in `lib/format.ts`). Der rechnerische
+  Sortierschlüssel wird also nicht als UTC-Zeitpunkt missverstanden.
+- **Sommerzeitbehandlung:** Beim Wechsel zur Sommerzeit fehlende lokale Uhrzeiten (02:00–02:59)
+  werden erkannt und mit verständlicher deutscher Fehlermeldung abgelehnt. Beim Wechsel zur
+  Winterzeit mehrdeutige Uhrzeiten (02:00–02:59) werden dokumentiert auf das **erste Vorkommen**
+  (Sommerzeit, UTC+2) aufgelöst. Grundlage ist `Intl.DateTimeFormat` mit `timeZone: "Europe/Berlin"`;
+  keine zusätzliche Bibliothek.
+- **Termine über Mitternacht:** Optionales Kontrollkästchen „Endet am nächsten Tag" (Feld
+  `endeTagesversatz`). Ohne diese Option wird eine Endzeit vor dem Beginn abgelehnt. Beispiel:
+  31.12.2026 22:00 bis 01.01.2027 02:00. Ein Termin ohne Endzeit wird nicht als ganztägig
+  behandelt; er wird nur nicht als zeitliches Intervall für Überschneidungen herangezogen.
+- **Verzicht auf Terminstatus:** Es gibt bewusst keinen eigenen Terminstatus und keinen
+  Terminabsagestatus. Vergangen/zukünftig wird aus Datum und Uhrzeit abgeleitet. Bewusste
+  Einschränkung; ein Absagestatus kann später ergänzt werden.
+- **Zentrale Übersicht und Navigationspunkt (Implementierungsvorschlag):** Eigener Menüpunkt
+  „Termine" mit umschaltbaren Ansichten Liste/Kalender, Kennzahlen „Heute" und „Nächste 7 Tage"
+  (ausschließlich Termine, nur aktive Veranstaltungen, keine Doppelzählung), Suche, Veranstaltungs-
+  und Zeitraumfilter. Ein vergangener Termin wird nicht als „überfällig" bezeichnet.
+- **Monatskalender (Implementierungsvorschlag):** Montag als Wochenbeginn, deutsches Datumsformat,
+  Monatsnavigation und „Heute", Tagesauswahl mit chronologischer Tagesübersicht, „+N weitere" bei
+  vielen Einträgen. Keine Drag-and-drop-, Wochen- oder Sync-Funktionen und keine externen
+  Kalenderbibliotheken.
+- **Veranstaltungsdaten als abgeleitete Kalendereinträge:** Im Kalender werden die Veranstaltungs-
+  daten (ohne Uhrzeit) zusätzlich als schreibgeschützte, optisch getrennte Einträge angezeigt.
+  Es entstehen dafür **keine** Termindatensätze; die Veranstaltung bleibt die einzige Datenquelle.
+  Änderungen am Veranstaltungsdatum erscheinen automatisch. Veranstaltungseinträge sind im
+  Terminbereich nicht direkt bearbeitbar und verlinken auf die Detailseite. Ein Veranstaltungsdatum
+  ohne Uhrzeit wird nicht als Termin mit künstlichem Beginn um 00:00 Uhr dargestellt.
+- **Überschneidungswarnungen (optional, nicht blockierend):** Termine werden veranstaltungs-
+  übergreifend verglichen, aber nur, wenn Beginn und Ende vorliegen. Direkt aufeinanderfolgende
+  Termine gelten nicht als Überschneidung; beim Bearbeiten wird ein Termin nicht mit sich selbst
+  verglichen. Die Warnung ist rein informativ: Speichern bleibt möglich, nichts wird verschoben
+  oder gelöscht.
+- **Löschschutz:** `Termin.veranstaltung` nutzt `onDelete: Restrict`. Eine Veranstaltung mit
+  erfassten Terminen kann nicht gelöscht werden (verständliche deutsche Meldung, analog zu
+  Buchungen und Aufgaben). Einzelne Termine dürfen nach ausdrücklicher Bestätigung gelöscht werden.
+  Eine Veranstaltungsabsage wird durch Termine nicht blockiert.
+- **Behandlung besonderer Veranstaltungsstatus:** Übernommen aus F-006. `GEPLANT`/`BESTAETIGT`
+  und `DURCHGEFUEHRT` (Nachbereitung) erscheinen in der regulären Übersicht. `ABGESAGT` sowie
+  `GEPLANT` mit abgelehntem Angebot werden aus der Standardansicht herausgenommen, bleiben aber
+  über einen Filter erreichbar; ein Hinweis zählt anstehende Termine. Auf der Detailseite bleiben
+  alle Termine sichtbar und bearbeitbar. Bei Reaktivierung erscheinen sie automatisch wieder.
+- **Verzicht auf Dashboard-Erweiterungen:** Das Dashboard bleibt unverändert. Termine lösen keine
+  fachlichen Statuswechsel aus und erzeugen keine automatischen Termine aus Aufgaben, Budget- oder
+  Vendor-Cutoff-Warnungen.
+- **Ausstehender manueller Praxistest (bewusst zurückgestellt):** F-007 ist automatisiert
+  vollständig geprüft (Vitest, Playwright-Browserablauf, TypeScript, Webpack-Build und ein
+  Dev-Server-Smoke-Test). Ein vollständiger persönlicher Praxistest durch Sabine wird bewusst auf
+  die abschließende Qualitätsphase **nach F-011** verschoben und dort nachgeholt. Als Abnahme für
+  F-007 gelten bis dahin die automatisierten Tests.
+- **Migration:** Additive Migration `20261210233901_add_termin`; bestehende Daten bleiben erhalten.
 
 ## Weitere Entscheidungen
 

@@ -142,3 +142,145 @@ export function toDateInput(value: Date | string | null | undefined): string {
   const { jahr, monat, tag } = deutscherKalendertag(date);
   return `${padZahl(jahr, 4)}-${padZahl(monat)}-${padZahl(tag)}`;
 }
+
+// ---------------------------------------------------------------------------
+// Uhrzeit-Helfer fuer Termine (F-007)
+//
+// Termine speichern Datum (deutscher Kalendertag, UTC-Mitternacht) und Uhrzeit getrennt
+// als Minuten seit lokaler Mitternacht (Europe/Berlin). Fuer Vergleiche (vergangen,
+// laufend, Ueberschneidungen) wird daraus ein echter UTC-Zeitpunkt berechnet. Die
+// Umrechnung erfolgt ueber Intl mit der Zeitzone Europe/Berlin und ist damit unabhaengig
+// von der Server-Zeitzone.
+//
+// Sommerzeit: Beim Wechsel zur Sommerzeit fehlen die lokalen Uhrzeiten 02:00-02:59.
+// Solche Eingaben werden erkannt und abgelehnt (berlinerWanduhrZuUtc.grund =
+// "NICHT_EXISTENT"). Beim Wechsel zur Winterzeit gibt es 02:00-02:59 zweimal; hier wird
+// bewusst das erste Vorkommen (Sommerzeit, UTC+2) gewaehlt und als mehrdeutig markiert.
+// ---------------------------------------------------------------------------
+
+const berlinWanduhrFormatierer = new Intl.DateTimeFormat("en-CA", {
+  timeZone: ZEITZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+function berlinerWanduhr(instant: Date): { jahr: number; monat: number; tag: number; stunde: number; minute: number } {
+  const parts = berlinWanduhrFormatierer.formatToParts(instant);
+  const wert = (typ: string) => Number(parts.find((part) => part.type === typ)?.value ?? "NaN");
+  return {
+    jahr: wert("year"),
+    monat: wert("month"),
+    tag: wert("day"),
+    stunde: wert("hour"),
+    minute: wert("minute"),
+  };
+}
+
+export type BerlinerZeitpunktErgebnis =
+  | { ok: true; utc: Date; mehrdeutig: boolean }
+  | { ok: false; grund: "NICHT_EXISTENT" };
+
+/**
+ * Wandelt eine lokale Berliner Wanduhrzeit (Jahr, Monat, Tag, Stunde, Minute) in einen
+ * eindeutigen UTC-Zeitpunkt um. Existiert die Uhrzeit wegen der Sommerzeitumstellung nicht,
+ * wird ok=false zurueckgegeben. Ist sie wegen der Winterzeitumstellung mehrdeutig, wird das
+ * erste Vorkommen (Sommerzeit, UTC+2) gewaehlt und mehrdeutig=true gesetzt.
+ */
+export function berlinerWanduhrZuUtc(
+  jahr: number,
+  monat: number,
+  tag: number,
+  stunde: number,
+  minute: number,
+): BerlinerZeitpunktErgebnis {
+  const wanduhrAlsUtc = Date.UTC(jahr, monat - 1, tag, stunde, minute);
+  const treffer: number[] = [];
+  // Berlin kennt nur UTC+1 (Winter) und UTC+2 (Sommer).
+  for (const offsetMinuten of [120, 60]) {
+    const kandidat = wanduhrAlsUtc - offsetMinuten * 60_000;
+    const w = berlinerWanduhr(new Date(kandidat));
+    if (w.jahr === jahr && w.monat === monat && w.tag === tag && w.stunde === stunde && w.minute === minute) {
+      treffer.push(kandidat);
+    }
+  }
+  if (treffer.length === 0) return { ok: false, grund: "NICHT_EXISTENT" };
+  return { ok: true, utc: new Date(Math.min(...treffer)), mehrdeutig: treffer.length > 1 };
+}
+
+/** Prueft, ob eine lokale Berliner Uhrzeit am gegebenen Kalendertag existiert (Sommerzeitluecke). */
+export function istBerlinerUhrzeitGueltig(datum: Date, minuten: number): boolean {
+  const { jahr, monat, tag } = deutscherKalendertag(datum);
+  const stunde = Math.floor(minuten / 60);
+  const minute = minuten % 60;
+  return berlinerWanduhrZuUtc(jahr, monat, tag, stunde, minute).ok;
+}
+
+/** Beginn eines Termins als echter UTC-Zeitpunkt (null bei Sommerzeitluecke). */
+export function terminBeginnUtc(datum: Date, beginnMinuten: number): Date | null {
+  const { jahr, monat, tag } = deutscherKalendertag(datum);
+  const ergebnis = berlinerWanduhrZuUtc(jahr, monat, tag, Math.floor(beginnMinuten / 60), beginnMinuten % 60);
+  return ergebnis.ok ? ergebnis.utc : null;
+}
+
+/** Ende eines Termins als echter UTC-Zeitpunkt (Tagesversatz fuer Termine ueber Mitternacht). */
+export function terminEndeUtc(datum: Date, endeMinuten: number, tagesversatz = 0): Date | null {
+  const { jahr, monat, tag } = deutscherKalendertag(datum);
+  const basis = new Date(Date.UTC(jahr, monat - 1, tag + tagesversatz));
+  const ergebnis = berlinerWanduhrZuUtc(
+    basis.getUTCFullYear(),
+    basis.getUTCMonth() + 1,
+    basis.getUTCDate(),
+    Math.floor(endeMinuten / 60),
+    endeMinuten % 60,
+  );
+  return ergebnis.ok ? ergebnis.utc : null;
+}
+
+/** Aktuelle Berliner Uhrzeit als Minuten seit lokaler Mitternacht. */
+export function berlinerUhrzeitMinuten(now: Date = new Date()): number {
+  const w = berlinerWanduhr(now);
+  return w.stunde * 60 + w.minute;
+}
+
+/** Prueft eine Uhrzeit im 24-Stunden-Format HH:mm. */
+export function isValidTimeInput(value: string | null | undefined): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value ?? "").trim());
+}
+
+/** Wandelt "HH:mm" in Minuten seit Mitternacht um (null bei ungueltiger Eingabe). */
+export function parseTimeInput(value: string | null | undefined): number | null {
+  const trimmed = String(value ?? "").trim();
+  if (!isValidTimeInput(trimmed)) return null;
+  const [stunde, minute] = trimmed.split(":").map(Number);
+  return stunde * 60 + minute;
+}
+
+/** Formatiert Minuten seit Mitternacht als HH:mm. */
+export function formatUhrzeit(minuten: number | null | undefined): string {
+  if (minuten === null || minuten === undefined || Number.isNaN(minuten)) return "—";
+  return `${padZahl(Math.floor(minuten / 60))}:${padZahl(minuten % 60)}`;
+}
+
+/** Formatiert Minuten seit Mitternacht als Eingabewert HH:mm (fuer das Uhrzeitfeld). */
+export function toTimeInput(minuten: number | null | undefined): string {
+  if (minuten === null || minuten === undefined || Number.isNaN(minuten)) return "";
+  return formatUhrzeit(minuten);
+}
+
+/** Formatiert einen Termin als "TT.MM.JJJJ, HH:mm[-HH:mm]". */
+export function formatTerminZeitpunkt(
+  datum: Date | string | null | undefined,
+  beginnMinuten: number | null | undefined,
+  endeMinuten: number | null | undefined = null,
+  endeTagesversatz = 0,
+): string {
+  const basis = `${formatDate(datum)}, ${formatUhrzeit(beginnMinuten)}`;
+  if (endeMinuten === null || endeMinuten === undefined) return basis;
+  const zusatz = endeTagesversatz > 0 ? " (Folgetag)" : "";
+  return `${basis}–${formatUhrzeit(endeMinuten)}${zusatz}`;
+}
+

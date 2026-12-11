@@ -31,6 +31,9 @@ import { berechneBudget } from "@/lib/budget";
 import { berechneVendorCutoffUebersicht } from "@/lib/cutoff";
 import { VendorCutoffOverview } from "@/components/vendor-cutoff-overview";
 import { AufgabenDetailBereich } from "@/components/aufgaben-detail-bereich";
+import { TermineDetailBereich } from "@/components/termine-detail-bereich";
+import { findeUeberschneidungen, ladeAlleTermine } from "@/lib/termine";
+import { istAktiveAufgabenVeranstaltung } from "@/lib/aufgaben";
 
 export const dynamic = "force-dynamic";
 
@@ -49,9 +52,10 @@ export default async function VeranstaltungDetailPage({
 }) {
   const { id } = await params;
   const { fehler } = await searchParams;
-  const veranstaltung = await prisma.veranstaltung.findUnique({
-    where: { id },
-    include: {
+  const [veranstaltung, alleTermine] = await Promise.all([
+    prisma.veranstaltung.findUnique({
+      where: { id },
+      include: {
       kunde: true,
       buchungen: {
         orderBy: { erstelltAm: "desc" },
@@ -60,15 +64,22 @@ export default async function VeranstaltungDetailPage({
       anzahlungen: { orderBy: [{ eingangAm: "asc" }, { erstelltAm: "asc" }] },
       anzahlungEreignisse: { orderBy: { zeitpunkt: "desc" }, take: 12 },
       aufgaben: { orderBy: { erstelltAm: "asc" } },
+      termine: { orderBy: [{ datum: "asc" }, { beginnMinuten: "asc" }] },
       budgetFreigaben: {
         orderBy: { zeitpunkt: "desc" },
         include: { buchung: { select: { leistung: true, dienstleister: { select: { firma: true } } } } },
       },
       risikoakzeptanzen: { orderBy: { zeitpunkt: "desc" } },
-    },
-  });
+      },
+    }),
+    ladeAlleTermine(),
+  ]);
 
   if (!veranstaltung) notFound();
+
+  const ueberschneidungen = findeUeberschneidungen(
+    alleTermine.filter((termin) => istAktiveAufgabenVeranstaltung(termin.veranstaltung)),
+  );
 
   const uebersicht = berechneAnzahlung(veranstaltung.budgetCent, summeAnzahlungenCent(veranstaltung.anzahlungen));
   const heute = new Date();
@@ -157,6 +168,16 @@ export default async function VeranstaltungDetailPage({
           <p>
             Diese Veranstaltung hat erfasste Aufgaben und kann deshalb nicht gelöscht werden. Bitte löschen Sie zuerst
             die zugehörigen Aufgaben.
+          </p>
+        </div>
+      ) : null}
+
+      {fehler === "termine" ? (
+        <div className="mb-6 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            Diese Veranstaltung hat erfasste Termine und kann deshalb nicht gelöscht werden. Bitte löschen Sie zuerst die
+            zugehörigen Termine.
           </p>
         </div>
       ) : null}
@@ -417,6 +438,13 @@ export default async function VeranstaltungDetailPage({
         veranstaltungId={veranstaltung.id}
         veranstaltungBezeichnung={veranstaltung.bezeichnung}
         aufgaben={veranstaltung.aufgaben}
+      />
+
+      <TermineDetailBereich
+        veranstaltungId={veranstaltung.id}
+        veranstaltungBezeichnung={veranstaltung.bezeichnung}
+        termine={veranstaltung.termine}
+        ueberschneidungen={ueberschneidungen}
       />
 
       <Card className="mt-6 overflow-hidden">

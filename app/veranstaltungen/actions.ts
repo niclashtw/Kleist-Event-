@@ -164,6 +164,13 @@ export async function deleteVeranstaltung(formData: FormData): Promise<void> {
     redirect(`/veranstaltungen/${id}?fehler=aufgaben`);
   }
 
+  // F-007: Eine Veranstaltung mit erfassten Terminen darf nicht versehentlich geloescht werden
+  // (onDelete: Restrict). Die Termine muessen zuerst entfernt werden.
+  const anzahlTermine = await prisma.termin.count({ where: { veranstaltungId: id } });
+  if (anzahlTermine > 0) {
+    redirect(`/veranstaltungen/${id}?fehler=termine`);
+  }
+
   try {
     await prisma.veranstaltung.delete({ where: { id } });
   } catch {
