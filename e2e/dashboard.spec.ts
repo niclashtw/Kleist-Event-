@@ -64,6 +64,16 @@ async function statusSetzen(page: Page, id: string, status: string) {
   await page.waitForURL((url) => url.pathname === `/veranstaltungen/${id}`);
 }
 
+// F-010: Eine Absage läuft ausschließlich über den dokumentierten Stornierungsprozess.
+async function absagen(page: Page, id: string) {
+  await page.goto(`/veranstaltungen/${id}/absagen`);
+  await page.getByLabel("Tatsächlicher Absagezeitpunkt").fill("2020-01-01");
+  await page.getByLabel("Absagegrund").fill("Kunde hat abgesagt");
+  await page.getByRole("checkbox", { name: /Ich bestätige die Absage/ }).check();
+  await page.getByRole("button", { name: "Veranstaltung absagen" }).click();
+  await page.waitForURL((url) => url.pathname === `/veranstaltungen/${id}`);
+}
+
 test("End-to-End Dashboard: Auftragsvolumen nach Status korrekt und ohne Doppelzählung", async ({ page }) => {
   // Leerer Datenbestand
   await page.goto("/");
@@ -116,12 +126,15 @@ test("End-to-End Dashboard: Auftragsvolumen nach Status korrekt und ohne Doppelz
   expect(await leseZahl(page, "kennzahl-aktiv")).toBe(3); // A, B, D (C nicht aktiv)
 
   // A) Bestätigt -> abgesagt: raus aus allen aktiven Kennzahlen, Daten bleiben erhalten
-  await statusSetzen(page, idA, "Abgesagt");
+  await absagen(page, idA);
   await page.goto("/");
   expect(await leseCent(page, "kennzahl-gesichert")).toBe(600_000); // nur noch D
   expect(await leseZahl(page, "kennzahl-aktiv")).toBe(2); // B, D (C nicht aktiv)
   await expect(page.getByTestId("kennzahl-abgesagt")).toContainText("1");
-  await expect(page.getByRole("link", { name: "Dash A" })).toHaveCount(0);
+  // Abgesagte Veranstaltung verschwindet aus den anstehenden Terminen ...
+  await expect(page.getByTestId("dashboard-anstehende").getByRole("link", { name: "Dash A" })).toHaveCount(0);
+  // ... bleibt aber als laufende Stornierungsbearbeitung sichtbar (F-010).
+  await expect(page.getByTestId("f010-hinweise")).toContainText("Stornierungsbearbeitung");
 
   // Historische Daten der abgesagten Veranstaltung bleiben erhalten (Anzahlung sichtbar).
   await page.goto(`/veranstaltungen/${idA}`);

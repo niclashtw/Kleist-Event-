@@ -203,26 +203,24 @@ describe("Löschschutz und Veranstaltungsstatus (F-006)", () => {
     expect(await prisma.aufgabe.count()).toBe(1);
   });
 
-  it("erlaubt eine Veranstaltungsabsage trotz vorhandener Aufgaben und erhaelt die Aufgaben", async () => {
+  it("verhindert eine Absage über die normale Bearbeitung (Stornierungsprozess) und erhaelt die Aufgaben", async () => {
     const veranstaltungId = await veranstaltungAnlegen();
     await prisma.aufgabe.create({ data: { bezeichnung: "A", veranstaltungId } });
     const kunde = await prisma.kunde.findFirstOrThrow();
 
-    await expect(
-      updateVeranstaltung(
-        veranstaltungId,
-        emptyFormState,
-        formData({
-          bezeichnung: "Gala",
-          kundeId: kunde.id,
-          veranstaltungsstatus: "ABGESAGT",
-          angebotsstatus: "ANGENOMMEN",
-        }),
-      ),
-    ).rejects.toThrow(`redirect:/veranstaltungen/${veranstaltungId}`);
-
+    const result = await updateVeranstaltung(
+      veranstaltungId,
+      emptyFormState,
+      formData({
+        bezeichnung: "Gala",
+        kundeId: kunde.id,
+        veranstaltungsstatus: "ABGESAGT",
+        angebotsstatus: "ANGENOMMEN",
+      }),
+    );
+    expect(result.errors.veranstaltungsstatus).toBeDefined();
     const gelesen = await prisma.veranstaltung.findUniqueOrThrow({ where: { id: veranstaltungId } });
-    expect(gelesen.veranstaltungsstatus).toBe("ABGESAGT");
+    expect(gelesen.veranstaltungsstatus).toBe("GEPLANT");
     expect(await prisma.aufgabe.count()).toBe(1);
   });
 

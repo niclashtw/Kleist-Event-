@@ -61,6 +61,18 @@ async function pruefeBestaetigendenVertrag(
   if (!vertrag || vertrag.buchungId !== buchungId) {
     return { ok: false, fehler: "Der gewählte Vertrag gehört nicht zu dieser Buchung." };
   }
+  // F-010: Ein in einem Stornierungsvorgang als storniert geklärter Vertrag darf nicht ohne
+  // erneute Prüfung als Bestätigungsgrundlage dienen.
+  const storniert = await tx.stornoBuchung.findFirst({
+    where: { buchungId, bearbeitungsstatus: "STORNIERUNG_GEPRUEFT" },
+    select: { id: true },
+  });
+  if (storniert) {
+    return {
+      ok: false,
+      fehler: "Diese Buchung wurde für eine Absage bereits als storniert geklärt. Bitte vor einer erneuten verbindlichen Buchung prüfen.",
+    };
+  }
   if (vertrag.status !== "UNTERSCHRIEBEN") {
     return { ok: false, fehler: "Der Vertrag muss beidseitig unterzeichnet sein." };
   }
@@ -163,6 +175,20 @@ export async function updateBuchung(id: string, _prev: FormState, formData: Form
   }
 
   const wirdBestaetigt = zielStatus === "BESTAETIGT" && bestehend.status !== "BESTAETIGT";
+
+  // F-010: Für eine abgesagte Veranstaltung dürfen keine neuen verbindlichen Buchungen
+  // für die ursprüngliche Durchführung entstehen.
+  if (wirdBestaetigt) {
+    const veranstaltung = await prisma.veranstaltung.findUnique({
+      where: { id: bestehend.veranstaltungId },
+      select: { veranstaltungsstatus: true },
+    });
+    if (veranstaltung?.veranstaltungsstatus === "ABGESAGT") {
+      errors.status =
+        "Für eine abgesagte Veranstaltung können keine neuen verbindlichen Buchungen bestätigt werden.";
+      return { errors, values };
+    }
+  }
 
   let bestaetigtCent = bestehend.bestaetigtCent;
   let bestaetigungsgrundlage = bestehend.bestaetigungsgrundlage;
@@ -337,7 +363,7 @@ export async function deleteBuchung(formData: FormData): Promise<void> {
       id: true,
       veranstaltungId: true,
       dienstleisterId: true,
-      _count: { select: { vertraege: true } },
+      _count: { select: { vertraege: true, stornoBuchungen: true, aenderungen: true } },
     },
   });
   if (!buchung) redirect("/veranstaltungen");
@@ -346,6 +372,12 @@ export async function deleteBuchung(formData: FormData): Promise<void> {
   // (onDelete: Restrict). Die Vertraege muessen zuerst entfernt werden.
   if (buchung._count.vertraege > 0) {
     redirect(`/veranstaltungen/${buchung.veranstaltungId}?tab=buchungen&fehler=vertraege`);
+  }
+
+  // F-010: Historische Aenderungs- und Stornierungsvorgaenge duerfen nicht durch das Loeschen
+  // einer Buchung verloren gehen. Solche Buchungen sind vor der Loeschung geschuetzt.
+  if (buchung._count.stornoBuchungen > 0 || buchung._count.aenderungen > 0) {
+    redirect(`/veranstaltungen/${buchung.veranstaltungId}?tab=buchungen&fehler=historie`);
   }
 
   await prisma.buchung.delete({ where: { id } });

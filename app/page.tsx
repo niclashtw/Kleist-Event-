@@ -5,6 +5,7 @@ import {
   CalendarClock,
   CalendarDays,
   Euro,
+  Info,
   ListChecks,
   Plus,
   ShieldAlert,
@@ -30,10 +31,13 @@ import {
   aufgabenHeute,
   berechneAufgabenKennzahlen,
   istAktiveAufgabenVeranstaltung,
+  istSichtbareAufgabe,
   ladeAlleAufgaben,
   sortiereAufgaben,
 } from "@/lib/aufgaben";
 import { aktuellerMonat, findeUeberschneidungen, ladeAlleTermine, parseMonatInput } from "@/lib/termine";
+import { zaehleOffeneAenderungspruefungen } from "@/lib/aenderungen";
+import { zaehleLaufendeStornoVorgaenge } from "@/lib/storno";
 import { AufgabenListe } from "@/components/aufgaben-liste";
 import { MiniKalender, type KalenderVeranstaltung } from "@/components/mini-kalender";
 import type { TerminAnzeige } from "@/components/termine-liste";
@@ -57,7 +61,7 @@ export default async function UebersichtPage({
   const heute = germanToday();
   const heuteAufgaben = aufgabenHeute();
 
-  const [kundenAnzahl, veranstaltungen, alleAufgaben, alleTermine] = await Promise.all([
+  const [kundenAnzahl, veranstaltungen, alleAufgaben, alleTermine, offeneAenderungen, laufendeStorno] = await Promise.all([
     prisma.kunde.count(),
     prisma.veranstaltung.findMany({
       select: {
@@ -91,12 +95,17 @@ export default async function UebersichtPage({
     }),
     ladeAlleAufgaben(),
     ladeAlleTermine(),
+    zaehleOffeneAenderungspruefungen(),
+    zaehleLaufendeStornoVorgaenge(),
   ]);
 
   const kennzahlen = berechneDashboardKennzahlen({ kundenAnzahl, veranstaltungen });
   const kommende = waehleNaechsteVeranstaltungen(veranstaltungen, heute, 4);
 
-  const aktiveAufgaben = alleAufgaben.filter((aufgabe) => istAktiveAufgabenVeranstaltung(aufgabe.veranstaltung));
+  const aktiveAufgaben = alleAufgaben.filter(istSichtbareAufgabe);
+  const offeneStornoAufgaben = aktiveAufgaben.filter(
+    (aufgabe) => aufgabe.kategorie === "STORNO" && !aufgabe.erledigt,
+  ).length;
   const aufgabenKennzahlen = berechneAufgabenKennzahlen(aktiveAufgaben, heuteAufgaben);
   const offeneAufgaben = sortiereAufgaben(
     aktiveAufgaben.filter((aufgabe) => !aufgabe.erledigt),
@@ -290,6 +299,47 @@ export default async function UebersichtPage({
         ) : null}
       </div>
 
+      {laufendeStorno > 0 || offeneAenderungen > 0 || offeneStornoAufgaben > 0 ? (
+        <div className="mb-5 flex flex-wrap items-center gap-3" data-testid="f010-hinweise">
+          {laufendeStorno > 0 ? (
+            <Link
+              href="/veranstaltungen"
+              className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2 text-sm text-ink-soft transition hover:bg-surface-muted"
+            >
+              <ShieldAlert className="h-4 w-4 text-warn-ink" />
+              <span>
+                <span className="tabular-nums font-medium text-ink">{laufendeStorno}</span> laufende
+                {laufendeStorno === 1 ? " Stornierungsbearbeitung" : " Stornierungsbearbeitungen"}
+              </span>
+            </Link>
+          ) : null}
+          {offeneStornoAufgaben > 0 ? (
+            <Link
+              href="/aufgaben"
+              className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2 text-sm text-ink-soft transition hover:bg-surface-muted"
+            >
+              <ListChecks className="h-4 w-4 text-brand-strong" />
+              <span>
+                <span className="tabular-nums font-medium text-ink">{offeneStornoAufgaben}</span> offene
+                {offeneStornoAufgaben === 1 ? " Stornierungsaufgabe" : " Stornierungsaufgaben"}
+              </span>
+            </Link>
+          ) : null}
+          {offeneAenderungen > 0 ? (
+            <Link
+              href="/veranstaltungen"
+              className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2 text-sm text-ink-soft transition hover:bg-surface-muted"
+            >
+              <Info className="h-4 w-4 text-info-ink" />
+              <span>
+                <span className="tabular-nums font-medium text-ink">{offeneAenderungen}</span> offene
+                {offeneAenderungen === 1 ? " Änderungsprüfung" : " Änderungsprüfungen"}
+              </span>
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <div className="flex flex-col gap-5 lg:col-span-2">
           <Card className="overflow-hidden">
@@ -336,7 +386,7 @@ export default async function UebersichtPage({
             )}
           </Card>
 
-          <Card className="overflow-hidden">
+          <Card className="overflow-hidden" testId="dashboard-anstehende">
             <CardHeader
               title="Anstehende Veranstaltungen"
               description="Die zeitlich nächsten Termine aus Ihrer Planung."

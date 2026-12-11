@@ -9,7 +9,7 @@ import { emptyFormState } from "@/lib/forms";
 import {
   aufgabenHeute,
   berechneAufgabenKennzahlen,
-  istAktiveAufgabenVeranstaltung,
+  istSichtbareAufgabe,
   istUeberfaellig,
   kategorisiereFaelligkeit,
   ladeAlleAufgaben,
@@ -46,10 +46,10 @@ export default async function AufgabenPage({
     }),
   ]);
 
-  const aktiveAufgaben = alle.filter((aufgabe) => istAktiveAufgabenVeranstaltung(aufgabe.veranstaltung));
+  const aktiveAufgaben = alle.filter(istSichtbareAufgabe);
   const kennzahlen = berechneAufgabenKennzahlen(aktiveAufgaben, heute);
   const offeneInaktive = alle.filter(
-    (aufgabe) => !aufgabe.erledigt && !istAktiveAufgabenVeranstaltung(aufgabe.veranstaltung),
+    (aufgabe) => !aufgabe.erledigt && !istSichtbareAufgabe(aufgabe),
   );
 
   function ziel(overrides: Partial<{ sicht: string; veranstaltung: string; q: string; inaktiv: string }>): string {
@@ -71,7 +71,7 @@ export default async function AufgabenPage({
 
   let gefiltert = inklusiveInaktiv
     ? alle
-    : alle.filter((aufgabe) => istAktiveAufgabenVeranstaltung(aufgabe.veranstaltung));
+    : alle.filter(istSichtbareAufgabe);
   if (veranstaltungFilter) {
     gefiltert = gefiltert.filter((aufgabe) => aufgabe.veranstaltungId === veranstaltungFilter);
   }

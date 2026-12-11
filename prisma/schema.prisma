@@ -49,6 +49,9 @@ model Veranstaltung {
   aufgaben             Aufgabe[]
   termine              Termin[]
   rechnungen           Rechnung[]
+  aenderungen          VeranstaltungAenderung[]
+  stornoVorgaenge      StornoVorgang[]
+  stornoPositionen     StornoPosition[]
 
   @@index([kundeId])
 }
@@ -96,8 +99,16 @@ model Aufgabe {
   geaendertAm     DateTime  @updatedAt
   veranstaltungId String
   veranstaltung   Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Restrict)
+  // F-010: optionale Kategorie (z. B. "STORNO") und stabile Schrittkennung fuer
+  // Stornierungschecklisten. Normale Aufgaben bleiben unkategorisiert (null).
+  kategorie       String?
+  schrittKennung  String?
+  stornoVorgangId String?
+  stornoVorgang   StornoVorgang? @relation(fields: [stornoVorgangId], references: [id], onDelete: SetNull)
 
   @@index([veranstaltungId])
+  @@index([stornoVorgangId])
+  @@unique([stornoVorgangId, schrittKennung])
 }
 
 // Gewerk: nachschlagbare Liste der Dienstleistungsarten (z. B. Catering, Fotografie).
@@ -149,6 +160,9 @@ model Buchung {
   risikoakzeptanzen     Risikoakzeptanz[]
   vertraege             Vertrag[]              @relation("BuchungVertraege")
   rechnungen            Rechnung[]
+  aenderungen           AenderungBuchung[]
+  stornoBuchungen       StornoBuchung[]
+  stornoPositionen      StornoPosition[]
   // Der Vertrag, der als Bestaetigungsgrundlage fuer diese verbindliche Buchung diente (BR02).
   // Optional; bei Bestandsbuchungen ohne Vertragsdatensatz bleibt das Feld leer.
   bestaetigenderVertragId String?
@@ -284,6 +298,8 @@ model Vertrag {
   dokumente            VertragDokument[]
   nachtraege           Nachtrag[]
   stornoStufen         StornoStufe[]
+  stornoBuchungen      StornoBuchung[]
+  stornoPositionen     StornoPosition[]
 
   @@index([buchungId])
 }
@@ -386,6 +402,7 @@ model Rechnung {
   dokumente       RechnungDokument[]
   ereignisse      RechnungEreignis[]
   anzahlungen     Anzahlung[]
+  stornoPositionen StornoPosition[]
 
   @@index([veranstaltungId])
   @@index([buchungId])
@@ -456,4 +473,145 @@ model RechnungDokument {
   rechnung        Rechnung @relation(fields: [rechnungId], references: [id], onDelete: Restrict)
 
   @@index([rechnungId])
+}
+
+// ---------------------------------------------------------------------------
+// F-010: Veranstaltungsänderungen und Stornierungen
+// ---------------------------------------------------------------------------
+
+// VeranstaltungAenderung: dokumentiert eine wesentliche Aenderung an genau einer Veranstaltung.
+// Eine Aenderung besteht aus einem oder mehreren Feldern; gleichzeitig geaenderte Felder teilen
+// sich dieselbe `gruppe` (cuid) und werden so nachvollziehbar zusammengefasst. Nur tatsaechlich
+// veraenderte Werte erzeugen einen Eintrag. Der Verlauf wird nie ueberschrieben oder geloescht.
+// pruefungStatus: OFFEN | KEINE_ERFORDERLICH | BETROFFENE_DOKUMENTIERT (Bearbeitungsstand der
+// Pruefung betroffener Dienstleisterbuchungen).
+model VeranstaltungAenderung {
+  id              String   @id @default(cuid())
+  veranstaltungId String
+  gruppe          String
+  art             String
+  feld            String
+  vorherWert      String?
+  nachherWert     String?
+  grund           String?
+  pruefungStatus  String   @default("OFFEN")
+  pruefungAm      DateTime?
+  zeitpunkt       DateTime @default(now())
+  veranstaltung   Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Cascade)
+
+  @@index([veranstaltungId])
+  @@index([gruppe])
+}
+
+// AenderungBuchung: potenziell von einer Aenderung betroffene Buchung samt Bearbeitungsstand.
+// Die Buchung wird serverseitig gegen dieselbe Veranstaltung geprueft (keine
+// veranstaltungsuebergreifenden Zuordnungen). Eindeutig je (gruppe, buchung).
+// bearbeitungsstatus: PRUEFUNG_AUSSTEHEND | ANPASSUNG_ERFORDERLICH | KEINE_ANPASSUNG_ERFORDERLICH | ERLEDIGT.
+model AenderungBuchung {
+  id                 String   @id @default(cuid())
+  gruppe             String
+  buchungId          String
+  bearbeitungsstatus String   @default("PRUEFUNG_AUSSTEHEND")
+  notiz              String?
+  erstelltAm         DateTime @default(now())
+  aktualisiertAm     DateTime @updatedAt
+  buchung            Buchung  @relation(fields: [buchungId], references: [id], onDelete: Cascade)
+
+  @@unique([gruppe, buchungId])
+  @@index([gruppe])
+  @@index([buchungId])
+}
+
+// StornoVorgang: ein eindeutig identifizierbarer Absagevorgang einer Veranstaltung.
+// Der tatsaechliche Absagezeitpunkt (abgesagtAm) ist vom Erfassungszeitpunkt (erfasstAm) getrennt.
+// Ein aufgehobener Vorgang (aufgehobenAm gesetzt) entstand durch eine Wiederaufnahme; er bleibt
+// vollstaendig erhalten. Pro Veranstaltung ist hoechstens ein aktiver (nicht aufgehobener) Vorgang
+// zulaessig (serverseitig geprueft). Der Veranstaltungsstatus bleibt ausschliesslich ABGESAGT.
+model StornoVorgang {
+  id              String   @id @default(cuid())
+  veranstaltungId String
+  abgesagtAm      DateTime
+  erfasstAm       DateTime @default(now())
+  grund           String
+  aufgehobenAm    DateTime?
+  erstelltAm      DateTime @default(now())
+  veranstaltung   Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Cascade)
+  aufgaben        Aufgabe[]
+  buchungen       StornoBuchung[]
+  positionen      StornoPosition[]
+
+  @@index([veranstaltungId])
+}
+
+// StornoBuchung: dienstleisterbezogener Stornierungsbearbeitungsstand je Buchung eines Vorgangs.
+// Der urspruengliche Buchungsstatus bleibt unveraendert erhalten. Ein neuer Buchungsstatus wird
+// bewusst nicht eingefuehrt.
+// bearbeitungsstatus: PRUEFUNG_AUSSTEHEND | KONTAKTAUFNAHME_ERFORDERLICH | RUECKMELDUNG_AUSSTEHEND
+//   | STORNIERUNG_GEPRUEFT | KEINE_STORNIERUNG_ERFORDERLICH.
+// STORNIERUNG_GEPRUEFT bedeutet eine tatsaechlich bestaetigte Vertragsstornierung und ist damit
+// von einer nur intern erledigten Pruefung unterscheidbar.
+model StornoBuchung {
+  id                 String   @id @default(cuid())
+  vorgangId          String
+  buchungId          String
+  bearbeitungsstatus String   @default("PRUEFUNG_AUSSTEHEND")
+  kontaktAm          DateTime?
+  geklaertAm         DateTime?
+  vertragId          String?
+  notiz              String?
+  erstelltAm         DateTime @default(now())
+  aktualisiertAm     DateTime @updatedAt
+  vorgang            StornoVorgang @relation(fields: [vorgangId], references: [id], onDelete: Cascade)
+  buchung            Buchung  @relation(fields: [buchungId], references: [id], onDelete: Cascade)
+  vertrag            Vertrag? @relation(fields: [vertragId], references: [id], onDelete: SetNull)
+
+  @@unique([vorgangId, buchungId])
+  @@index([vorgangId])
+  @@index([buchungId])
+}
+
+// StornoPosition: nachvollziehbare Dokumentation moeglicher/vereinbarter Stornokosten und
+// Kundenrueckzahlungen. Bewusst KEIN zweites Zahlungssystem: keine automatische Erstattung, keine
+// automatische Gutschrift, keine Veraenderung bestehender Rechnungen/Zahlungen. Eine optionale
+// Referenz auf eine vorhandene Dienstleisterrechnung dient nur als Abrechnungsverweis.
+// richtung: STORNOGEBUEHR_DIENSTLEISTER | RUECKZAHLUNG_KUNDE | SONSTIGES.
+// status: UNGEPRUEFT | GESCHAETZT | VEREINBART. "VEREINBART" belegt keinen tatsaechlichen Geldfluss.
+model StornoPosition {
+  id              String   @id @default(cuid())
+  vorgangId       String
+  veranstaltungId String
+  buchungId       String?
+  vertragId       String?
+  rechnungId      String?
+  richtung        String
+  status          String   @default("UNGEPRUEFT")
+  betragCent      Int
+  beschreibung    String?
+  zeitpunkt       DateTime @default(now())
+  erstelltAm      DateTime @default(now())
+  geaendertAm     DateTime @updatedAt
+  vorgang         StornoVorgang @relation(fields: [vorgangId], references: [id], onDelete: Cascade)
+  veranstaltung   Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Cascade)
+  buchung         Buchung? @relation(fields: [buchungId], references: [id], onDelete: SetNull)
+  vertrag         Vertrag? @relation(fields: [vertragId], references: [id], onDelete: SetNull)
+  rechnung        Rechnung? @relation(fields: [rechnungId], references: [id], onDelete: SetNull)
+  ereignisse      StornoPositionEreignis[]
+
+  @@index([vorgangId])
+  @@index([veranstaltungId])
+}
+
+// StornoPositionEreignis: Historie der Erfassung, Korrektur und Loeschung einer StornoPosition
+// (analog AnzahlungEreignis/ZahlungEreignis). Die positionId bleibt als reine Kennung erhalten.
+model StornoPositionEreignis {
+  id             String   @id @default(cuid())
+  positionId     String
+  aktion         String
+  betragVorherCent Int?
+  betragNachherCent Int?
+  notiz          String?
+  zeitpunkt      DateTime @default(now())
+  position       StornoPosition @relation(fields: [positionId], references: [id], onDelete: Cascade)
+
+  @@index([positionId])
 }

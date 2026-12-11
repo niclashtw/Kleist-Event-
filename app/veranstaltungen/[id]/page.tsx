@@ -22,6 +22,7 @@ import {
   ANGEBOTSSTATUS,
   ANZAHLUNGSSTATUS,
   BUCHUNGSSTATUS,
+  RECHNUNGSART,
   VERANSTALTUNGSSTATUS,
   optionLabel,
   optionTone,
@@ -42,6 +43,11 @@ import { TermineDetailBereich } from "@/components/termine-detail-bereich";
 import { VertraegeDetailBereich } from "@/components/vertraege-detail-bereich";
 import { findeUeberschneidungen, ladeAlleTermine } from "@/lib/termine";
 import { istAktiveAufgabenVeranstaltung } from "@/lib/aufgaben";
+import { ladeAenderungsverlauf } from "@/lib/aenderungen";
+import { ladeStornoProzess } from "@/lib/storno";
+import { ladeVertraegeFuerVeranstaltung } from "@/lib/vertraege";
+import { AenderungBereich, type AenderungBuchungOption } from "@/components/aenderung-bereich";
+import { StornoProzessBereich } from "@/components/storno-prozess-bereich";
 
 export const dynamic = "force-dynamic";
 
@@ -73,6 +79,8 @@ const TABS = [
   { key: "buchungen", label: "Buchungen" },
   { key: "vertraege", label: "Verträge" },
   { key: "finanzen", label: "Finanzen" },
+  { key: "aenderungen", label: "Änderungen" },
+  { key: "stornierung", label: "Stornierung" },
   { key: "aufgaben", label: "Aufgaben" },
   { key: "termine", label: "Termine" },
 ] as const;
@@ -88,7 +96,7 @@ export default async function VeranstaltungDetailPage({
 }) {
   const { id } = await params;
   const { fehler, tab: tabParam } = await searchParams;
-  const [veranstaltung, alleTermine, rechnungen] = await Promise.all([
+  const [veranstaltung, alleTermine, rechnungen, aenderungsverlauf, stornoProzess, veranstaltungVertraege] = await Promise.all([
     prisma.veranstaltung.findUnique({
       where: { id },
       include: {
@@ -113,6 +121,9 @@ export default async function VeranstaltungDetailPage({
     }),
     ladeAlleTermine(),
     ladeRechnungenFuerVeranstaltung(id),
+    ladeAenderungsverlauf(id),
+    ladeStornoProzess(id),
+    ladeVertraegeFuerVeranstaltung(id),
   ]);
 
   if (!veranstaltung) notFound();
@@ -162,6 +173,37 @@ export default async function VeranstaltungDetailPage({
     ...rechnung,
     kennzahlen: berechneRechnungsKennzahlen(rechnung, heute),
   }));
+  const buchungOptionen: AenderungBuchungOption[] = veranstaltung.buchungen.map((buchung) => ({
+    id: buchung.id,
+    dienstleister: buchung.dienstleister.firma,
+    leistung: buchung.leistung,
+    status: buchung.status,
+    verbindlichCent: formatCents(
+      effektiveBuchungskostenCent(buchung.bestaetigtCent, buchung.vertraege.flatMap((vertrag) => vertrag.nachtraege)),
+    ),
+  }));
+  const positionBuchungen = veranstaltung.buchungen.map((buchung) => ({
+    id: buchung.id,
+    label: `${buchung.dienstleister.firma} · ${buchung.leistung}`,
+  }));
+  const positionRechnungen = rechnungen.map((rechnung) => ({
+    id: rechnung.id,
+    label: `${rechnung.rechnungsnummer ?? optionLabel(RECHNUNGSART, rechnung.art)} · ${formatCents(rechnung.betragCent)}`,
+  }));
+  const vertraegeByBuchung: Record<string, Array<{ id: string; bezeichnung: string; status: string }>> = {};
+  for (const vertrag of veranstaltungVertraege) {
+    const buchungId = vertrag.buchung.id;
+    (vertraegeByBuchung[buchungId] ??= []).push({
+      id: vertrag.id,
+      bezeichnung: vertrag.bezeichnung,
+      status: vertrag.status,
+    });
+  }
+  const stornoRelevant =
+    veranstaltung.veranstaltungsstatus === "ABGESAGT" ||
+    stornoProzess.aktiv !== null ||
+    stornoProzess.historisch.length > 0;
+
   const cutoffUebersicht = berechneVendorCutoffUebersicht({
     datum: veranstaltung.datum,
     veranstaltungsstatus: veranstaltung.veranstaltungsstatus,
@@ -213,6 +255,12 @@ export default async function VeranstaltungDetailPage({
               <ArrowLeft className="h-4 w-4" />
               Zurück
             </Link>
+            {!stornoProzess.aktiv ? (
+              <Link href={`/veranstaltungen/${veranstaltung.id}/absagen`} className="btn btn-secondary">
+                <ShieldAlert className="h-4 w-4" />
+                {veranstaltung.veranstaltungsstatus === "ABGESAGT" ? "Absage dokumentieren" : "Absagen"}
+              </Link>
+            ) : null}
             <Link href={`/veranstaltungen/${veranstaltung.id}/bearbeiten`} className="btn btn-secondary">
               <Pencil className="h-4 w-4" />
               Bearbeiten
@@ -269,6 +317,16 @@ export default async function VeranstaltungDetailPage({
           <p>
             Diese Buchung hat zugehörige Verträge und kann deshalb nicht gelöscht werden. Bitte entfernen Sie zuerst die
             zugehörigen Verträge.
+          </p>
+        </div>
+      ) : null}
+
+      {fehler === "historie" ? (
+        <div className="mb-6 flex items-start gap-3 rounded-xl border border-warn-line bg-warn-soft px-4 py-3 text-sm text-warn-ink">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            Diese Veranstaltung oder Buchung hat einen Änderungsverlauf oder Stornierungsvorgänge und kann deshalb
+            nicht gelöscht werden. Die Historie bleibt dauerhaft erhalten.
           </p>
         </div>
       ) : null}
@@ -349,7 +407,10 @@ export default async function VeranstaltungDetailPage({
           </div>
         ) : null}
         <PageTabs
-          items={TABS.map((eintrag) => ({ href: tabHref(eintrag.key), label: eintrag.label }))}
+          items={TABS.filter((eintrag) => eintrag.key !== "stornierung" || stornoRelevant).map((eintrag) => ({
+            href: tabHref(eintrag.key),
+            label: eintrag.label,
+          }))}
           active={tabHref(tab)}
         />
       </div>
@@ -746,6 +807,27 @@ export default async function VeranstaltungDetailPage({
           veranstaltungBezeichnung={veranstaltung.bezeichnung}
           termine={veranstaltung.termine}
           ueberschneidungen={ueberschneidungen}
+        />
+      ) : null}
+
+      {tab === "aenderungen" ? (
+        <AenderungBereich
+          veranstaltungId={veranstaltung.id}
+          gruppen={aenderungsverlauf}
+          buchungen={buchungOptionen}
+          zurueck={tabHref("aenderungen")}
+        />
+      ) : null}
+
+      {tab === "stornierung" ? (
+        <StornoProzessBereich
+          veranstaltungId={veranstaltung.id}
+          veranstaltungsstatus={veranstaltung.veranstaltungsstatus}
+          prozess={stornoProzess}
+          buchungen={positionBuchungen}
+          rechnungen={positionRechnungen}
+          vertraegeByBuchung={vertraegeByBuchung}
+          zurueck={tabHref("stornierung")}
         />
       ) : null}
 

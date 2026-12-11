@@ -54,6 +54,9 @@ export type AufgabeKurz = {
   erstelltAm: Date;
   geaendertAm: Date;
   veranstaltungId: string;
+  // F-010: Kategorie (z. B. "STORNO") und Vorgangszuordnung. Normale Aufgaben bleiben null.
+  kategorie?: string | null;
+  stornoVorgangId?: string | null;
 };
 
 /**
@@ -184,6 +187,32 @@ export function istAktiveAufgabenVeranstaltung(veranstaltung: {
   return true;
 }
 
+/**
+ * Ist eine Aufgabe in der Standardübersicht sichtbar?
+ *
+ * Normale Aufgaben folgen der Aktivität der Veranstaltung. Stornierungsaufgaben sind dagegen
+ * ausschließlich an ihren laufenden (nicht aufgehobenen) Stornierungsvorgang gebunden: offene
+ * Checklistenpunkte bleiben sichtbar, solange die Absage läuft – auch wenn die Veranstaltung
+ * abgesagt ist. Nach einer Wiederaufnahme erzeugen die historischen Checklistenpunkte keine
+ * irreführenden aktiven Aufgaben mehr. Normale Aufgaben abgesagter Veranstaltungen bleiben
+ * weiterhin ausgeblendet.
+ */
+export function istSichtbareAufgabe(aufgabe: {
+  erledigt: boolean;
+  kategorie?: string | null;
+  stornoVorgang?: { aufgehobenAm: Date | null } | null;
+  veranstaltung: { veranstaltungsstatus: string; angebotsstatus: string };
+}): boolean {
+  if (aufgabe.kategorie === "STORNO") {
+    return (
+      !aufgabe.erledigt &&
+      aufgabe.stornoVorgang != null &&
+      aufgabe.stornoVorgang.aufgehobenAm == null
+    );
+  }
+  return istAktiveAufgabenVeranstaltung(aufgabe.veranstaltung);
+}
+
 const AUFGABE_SELECT = {
   id: true,
   bezeichnung: true,
@@ -194,6 +223,8 @@ const AUFGABE_SELECT = {
   erstelltAm: true,
   geaendertAm: true,
   veranstaltungId: true,
+  kategorie: true,
+  stornoVorgangId: true,
 } as const;
 
 /** Laedt alle Aufgaben einer Veranstaltung (unsortiert). */
@@ -205,6 +236,7 @@ export async function ladeAufgabenFuerVeranstaltung(veranstaltungId: string): Pr
 }
 
 export type ZentraleAufgabe = AufgabeKurz & {
+  stornoVorgang: { aufgehobenAm: Date | null } | null;
   veranstaltung: {
     id: string;
     bezeichnung: string;
@@ -223,6 +255,7 @@ export async function ladeAlleAufgaben(): Promise<ZentraleAufgabe[]> {
   return prisma.aufgabe.findMany({
     select: {
       ...AUFGABE_SELECT,
+      stornoVorgang: { select: { aufgehobenAm: true } },
       veranstaltung: {
         select: {
           id: true,

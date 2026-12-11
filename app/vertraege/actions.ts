@@ -586,6 +586,22 @@ export async function confirmNachtrag(id: string, _prev: FormState, formData: Fo
       if (nachtrag.status === "VERBINDLICH") return;
 
       const buchung = nachtrag.vertrag.buchung;
+
+      // F-010: Für eine abgesagte Veranstaltung dürfen keine neuen positiven Nachträge für die
+      // ursprüngliche Durchführung verbindlich werden.
+      if (nachtrag.aenderungCent > 0) {
+        const veranstaltung = await tx.veranstaltung.findUnique({
+          where: { id: buchung.veranstaltungId },
+          select: { veranstaltungsstatus: true },
+        });
+        if (veranstaltung?.veranstaltungsstatus === "ABGESAGT") {
+          throw new NachtragFehler(
+            "bestaetigungsgrundlage",
+            "Für eine abgesagte Veranstaltung können keine neuen positiven Nachträge verbindlich bestätigt werden.",
+          );
+        }
+      }
+
       if (!(VERBINDLICHE_KOSTEN_STATUS as readonly string[]).includes(buchung.status)) {
         throw new NachtragFehler(
           "bestaetigungsgrundlage",

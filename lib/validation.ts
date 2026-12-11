@@ -16,6 +16,10 @@ import {
   VERANSTALTUNGSSTATUS,
   istGueltigeRechnungsart,
   istGueltigeRechnungsrichtung,
+  istGueltigeStornoPositionRichtung,
+  istGueltigerStornoPositionStatus,
+  istGueltigerAenderungBuchungStatus,
+  istGueltigerStornoBuchungStatus,
   istGueltigerVertragsstatus,
 } from "./options";
 import { pruefeRechnungsKonsistenz } from "./rechnungen";
@@ -669,6 +673,113 @@ export function validateZahlung(input: ZahlungInput): Errors {
   }
   if (input.notiz.trim().length > ZAHLUNG_NOTIZ_MAX) {
     errors.notiz = `Die Notiz darf höchstens ${ZAHLUNG_NOTIZ_MAX} Zeichen enthalten.`;
+  }
+
+  return errors;
+}
+
+// --- F-010: Veranstaltungsänderungen und Stornierungen ---
+
+export const AENDERUNG_GRUND_MAX = 1000;
+export const STORNO_GRUND_MAX = 2000;
+export const STORNO_POSITION_BESCHREIBUNG_MAX = 2000;
+export const STORNO_NOTIZ_MAX = 2000;
+
+export function validateAbsage(input: {
+  abgesagtAm: string;
+  grund: string;
+  bestaetigung: string;
+}): Errors {
+  const errors: Errors = {};
+
+  if (!input.abgesagtAm.trim() || !isValidDateInput(input.abgesagtAm)) {
+    errors.abgesagtAm = "Bitte den tatsächlichen Absagezeitpunkt als gültiges Datum angeben.";
+  } else if (istZukunftsDatum(parseDateInput(input.abgesagtAm))) {
+    errors.abgesagtAm = "Der Absagezeitpunkt darf nicht in der Zukunft liegen.";
+  }
+
+  const grund = input.grund.trim();
+  if (!grund) {
+    errors.grund = "Bitte einen Absagegrund angeben.";
+  } else if (grund.length > STORNO_GRUND_MAX) {
+    errors.grund = `Der Absagegrund darf höchstens ${STORNO_GRUND_MAX} Zeichen enthalten.`;
+  }
+
+  if (input.bestaetigung !== "1") {
+    errors.bestaetigung = "Bitte die Absage ausdrücklich bestätigen.";
+  }
+
+  return errors;
+}
+
+export function validateWiederaufnahme(input: {
+  zielstatus: string;
+  bestaetigung: string;
+}): Errors {
+  const errors: Errors = {};
+  if (input.zielstatus !== "GEPLANT" && input.zielstatus !== "BESTAETIGT") {
+    errors.zielstatus = "Bitte einen gültigen Zielstatus wählen.";
+  }
+  if (input.bestaetigung !== "1") {
+    errors.bestaetigung = "Bitte die Wiederaufnahme ausdrücklich bestätigen.";
+  }
+  return errors;
+}
+
+export function validateAenderungBuchungStatus(input: { status: string }): Errors {
+  const errors: Errors = {};
+  if (!istGueltigerAenderungBuchungStatus(input.status)) {
+    errors.status = "Bitte einen gültigen Bearbeitungsstand wählen.";
+  }
+  return errors;
+}
+
+export function validateStornoBuchung(input: {
+  status: string;
+  kontaktAm: string;
+  geklaertAm: string;
+}): Errors {
+  const errors: Errors = {};
+  if (!istGueltigerStornoBuchungStatus(input.status)) {
+    errors.status = "Bitte einen gültigen Bearbeitungsstand wählen.";
+  }
+  if (input.kontaktAm.trim() && !isValidDateInput(input.kontaktAm)) {
+    errors.kontaktAm = "Bitte ein gültiges Datum wählen.";
+  } else if (input.kontaktAm.trim() && istZukunftsDatum(parseDateInput(input.kontaktAm))) {
+    errors.kontaktAm = "Der Zeitpunkt der Kontaktaufnahme darf nicht in der Zukunft liegen.";
+  }
+  if (input.geklaertAm.trim() && !isValidDateInput(input.geklaertAm)) {
+    errors.geklaertAm = "Bitte ein gültiges Datum wählen.";
+  } else if (input.geklaertAm.trim() && istZukunftsDatum(parseDateInput(input.geklaertAm))) {
+    errors.geklaertAm = "Der Klärungszeitpunkt darf nicht in der Zukunft liegen.";
+  }
+  return errors;
+}
+
+export function validateStornoPosition(input: {
+  richtung: string;
+  status: string;
+  betrag: string;
+  beschreibung: string;
+}): Errors {
+  const errors: Errors = {};
+
+  if (!istGueltigeStornoPositionRichtung(input.richtung)) {
+    errors.richtung = "Bitte eine gültige Art wählen.";
+  }
+  if (!istGueltigerStornoPositionStatus(input.status)) {
+    errors.status = "Bitte einen gültigen Bearbeitungsstand wählen.";
+  }
+
+  const cents = parseEuroToCents(input.betrag);
+  if (input.betrag.trim() === "" || cents === null || Number.isNaN(cents)) {
+    errors.betrag = "Bitte einen gültigen Betrag angeben, z. B. 2000,00.";
+  } else if (cents < 0) {
+    errors.betrag = "Der Betrag darf nicht negativ sein.";
+  }
+
+  if (input.beschreibung.trim().length > STORNO_POSITION_BESCHREIBUNG_MAX) {
+    errors.beschreibung = `Die Beschreibung darf höchstens ${STORNO_POSITION_BESCHREIBUNG_MAX} Zeichen enthalten.`;
   }
 
   return errors;

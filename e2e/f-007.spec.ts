@@ -169,10 +169,11 @@ test("End-to-End F-007: Terminlebenszyklus über Detailseite, Liste und Kalender
   await expect(page.getByText("F7 Kundenbriefing final").first()).toBeVisible();
   await expect(page.getByText("F7 Nachbesprechung")).toHaveCount(0);
 
-  // 10) Veranstaltung absagen: Termine ausgeblendet, aber erreichbar; Reaktivierung stellt sie wieder her.
+  // 10) Angebot ablehnen: Termine ausgeblendet, aber erreichbar; Annahme stellt sie wieder her.
+  //     (Eine echte Absage läuft ab F-010 ausschließlich über den Stornierungsprozess.)
   await page.goto(veranstaltungUrl);
   await page.getByRole("link", { name: "Bearbeiten" }).first().click();
-  await page.getByLabel("Veranstaltungsstatus").selectOption({ label: "Abgesagt" });
+  await page.getByLabel("Angebotsstatus").selectOption({ label: "Abgelehnt" });
   await page.getByRole("button", { name: "Änderungen speichern" }).click();
   await detailTab(page, "Termine");
   await expect(page.getByText("F7 Locationbesichtigung").first()).toBeVisible();
@@ -185,7 +186,7 @@ test("End-to-End F-007: Terminlebenszyklus über Detailseite, Liste und Kalender
 
   await page.goto(veranstaltungUrl);
   await page.getByRole("link", { name: "Bearbeiten" }).first().click();
-  await page.getByLabel("Veranstaltungsstatus").selectOption({ label: "Geplant" });
+  await page.getByLabel("Angebotsstatus").selectOption({ label: "Angenommen" });
   await page.getByRole("button", { name: "Änderungen speichern" }).click();
   await page.goto("/termine");
   await expect(page.getByText("zu abgesagten oder abgelehnten Veranstaltungen")).toHaveCount(0);

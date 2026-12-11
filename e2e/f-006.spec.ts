@@ -50,6 +50,7 @@ test("End-to-End F-006: Aufgabenlebenszyklus über Detailseite und zentrale Übe
   await page.getByRole("button", { name: "Veranstaltung speichern" }).click();
   await expect(page.getByRole("heading", { name: "F6 Gala" })).toBeVisible();
   const veranstaltungUrl = page.url();
+  const veranstaltungId = veranstaltungUrl.split("/").pop()!;
 
   // 1) Mehrere Aufgaben mit unterschiedlichen Eigenschaften erstellen.
   await detailTab(page, "Aufgaben");
@@ -119,30 +120,34 @@ test("End-to-End F-006: Aufgabenlebenszyklus über Detailseite und zentrale Übe
   await expect(page.getByText("F6 Nachbereitung Feedback").first()).toBeVisible();
   await expect(page.getByText("0 von 4 Aufgaben erledigt")).toBeVisible();
 
-  // 10) Veranstaltung absagen: Aufgaben bleiben erhalten, werden aber aus der
+  // 10) Angebot ablehnen: Aufgaben bleiben erhalten, werden aber aus der
   //     Standardansicht herausgenommen und über einen Filter erreichbar gemacht.
+  //     (Eine echte Absage läuft ab F-010 ausschließlich über den Stornierungsprozess.)
   await page.getByRole("link", { name: "Bearbeiten" }).first().click();
-  await page.getByLabel("Veranstaltungsstatus").selectOption({ label: "Abgesagt" });
+  await page.getByLabel("Angebotsstatus").selectOption({ label: "Abgelehnt" });
   await page.getByRole("button", { name: "Änderungen speichern" }).click();
   await detailTab(page, "Aufgaben");
   await expect(page.getByText("F6 Menü abstimmen").first()).toBeVisible();
 
   await page.goto("/aufgaben");
   await expect(page.getByText("zu abgesagten oder abgelehnten Veranstaltungen")).toBeVisible();
-  await expect(page.getByTestId("aufgaben-kennzahl-offen")).toContainText("0");
+  // Standardansicht auf diese Veranstaltung gefiltert: die Aufgaben sind ausgeblendet.
+  await page.goto(`/aufgaben?veranstaltung=${veranstaltungId}`);
   await expect(page.getByText("Keine Aufgaben in dieser Ansicht")).toBeVisible();
+  // Über den Inaktiv-Filter bleiben sie erreichbar.
+  await page.goto("/aufgaben");
   await page.getByRole("link", { name: "Aufgaben dieser Veranstaltungen anzeigen" }).click();
   await expect(page.getByText("F6 Menü abstimmen").first()).toBeVisible();
 
-  // 11) Veranstaltung reaktivieren: Aufgaben erscheinen wieder in der Standardansicht.
+  // 11) Angebot annehmen: Aufgaben erscheinen wieder in der Standardansicht.
   await page.goto(veranstaltungUrl);
   await page.getByRole("link", { name: "Bearbeiten" }).first().click();
-  await page.getByLabel("Veranstaltungsstatus").selectOption({ label: "Geplant" });
+  await page.getByLabel("Angebotsstatus").selectOption({ label: "Angenommen" });
   await page.getByRole("button", { name: "Änderungen speichern" }).click();
-  await page.goto("/aufgaben");
-  await expect(page.getByText("zu abgesagten oder abgelehnten Veranstaltungen")).toHaveCount(0);
-  await expect(page.getByTestId("aufgaben-kennzahl-offen")).toContainText("4");
+  // Standardansicht (gefiltert auf diese Veranstaltung): die Aufgaben erscheinen wieder.
+  await page.goto(`/aufgaben?veranstaltung=${veranstaltungId}`);
   await expect(page.getByText("F6 Menü abstimmen").first()).toBeVisible();
+  await expect(page.getByText("4 Aufgaben in dieser Ansicht")).toBeVisible();
 
   // 12) Löschschutz: Eine Veranstaltung mit Aufgaben kann nicht gelöscht werden.
   await page.goto(veranstaltungUrl);

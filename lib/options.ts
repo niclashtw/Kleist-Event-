@@ -210,3 +210,94 @@ export const ZAHLUNGSSTATUS_OPTIONEN: Option[] = [
   { value: "BEZAHLT", label: "Bezahlt", tone: "success" },
   { value: "UEBERZAHLT", label: "Überzahlt", tone: "accent" },
 ];
+
+// --- F-010: Veranstaltungsänderungen ---
+
+// Art einer dokumentierten wesentlichen Änderung. "SONSTIGES" dient als Auffangkategorie.
+export const AENDERUNGSARTEN: Option[] = [
+  { value: "TEILNEHMERZAHL", label: "Teilnehmerzahl", tone: "info" },
+  { value: "DATUM", label: "Veranstaltungsdatum", tone: "info" },
+  { value: "ORT", label: "Veranstaltungsort", tone: "info" },
+  { value: "AUFTRAGSWERT", label: "Auftragswert/Budget", tone: "info" },
+  { value: "STATUS", label: "Status", tone: "neutral" },
+  { value: "KUNDE", label: "Kunde", tone: "neutral" },
+  { value: "SONSTIGES", label: "Sonstiges", tone: "neutral" },
+];
+
+// Bearbeitungsstand der Prüfung betroffener Buchungen je Änderung.
+export const AENDERUNG_PRUEFSTATUS: Option[] = [
+  { value: "OFFEN", label: "Prüfung offen", tone: "warning" },
+  { value: "KEINE_ERFORDERLICH", label: "Keine Prüfung erforderlich", tone: "neutral" },
+  { value: "BETROFFENE_DOKUMENTIERT", label: "Betroffene Buchungen dokumentiert", tone: "info" },
+];
+
+// Bearbeitungsstand je potenziell betroffener Buchung (technischer Vorschlag, keine
+// bestätigte Kundenanforderung).
+export const AENDERUNG_BUCHUNG_STATUS: Option[] = [
+  { value: "PRUEFUNG_AUSSTEHEND", label: "Prüfung ausstehend", tone: "warning" },
+  { value: "ANPASSUNG_ERFORDERLICH", label: "Anpassung erforderlich", tone: "danger" },
+  { value: "KEINE_ANPASSUNG_ERFORDERLICH", label: "Keine Anpassung erforderlich", tone: "neutral" },
+  { value: "ERLEDIGT", label: "Erledigt", tone: "success" },
+];
+
+// --- F-010: Stornierung ---
+
+// Technische Schrittkennung der Stornierungscheckliste. Die Idempotenz beruht auf dieser
+// stabilen Kennung (nicht auf der bearbeitbaren Aufgabenbezeichnung).
+export const AUFGABE_KATEGORIE_STORNO = "STORNO";
+
+export type StornoSchritt = { kennung: string; bezeichnung: string; beschreibung?: string };
+
+export const STORNO_SCHRITTE: StornoSchritt[] = [
+  { kennung: "KUNDENABSAGE_DOKUMENTIERT", bezeichnung: "Kundenabsage dokumentieren" },
+  { kennung: "UNVERBINDLICHE_ANFRAGEN_GEPRUEFT", bezeichnung: "Unverbindliche Dienstleisteranfragen prüfen" },
+  { kennung: "VERBINDLICHE_BUCHUNGEN_GEPRUEFT", bezeichnung: "Verbindliche Dienstleisterbuchungen prüfen" },
+  { kennung: "VERTRAGSBEDINGUNGEN_GEPRUEFT", bezeichnung: "Vertragsbedingungen und Stornofristen prüfen" },
+  { kennung: "DIENSTLEISTER_INFORMIERT", bezeichnung: "Dienstleister über die Absage informieren" },
+  { kennung: "STORNOGESTEN_GEKLAERT", bezeichnung: "Tatsächliche Stornokosten klären" },
+  { kennung: "OFFENE_DIENSTLEISTERRECHNUNGEN_GEPRUEFT", bezeichnung: "Offene Dienstleisterrechnungen prüfen" },
+  { kennung: "ERHALTENE_KUNDENZAHLUNGEN_GEPRUEFT", bezeichnung: "Erhaltene Kundenzahlungen prüfen" },
+  { kennung: "MOEGLICHE_RUECKZAHLUNGEN_GEKLAERT", bezeichnung: "Mögliche Rückzahlungen klären" },
+  { kennung: "BEARBEITUNGSSTAND_DOKUMENTIERT", bezeichnung: "Abschließenden Bearbeitungsstand dokumentieren" },
+];
+
+// Dienstleisterbezogener Stornierungsbearbeitungsstand je Buchung eines Vorgangs.
+// Der ursprüngliche Buchungsstatus bleibt unverändert erhalten (kein neuer Buchungsstatus).
+export const STORNO_BUCHUNG_STATUS: Option[] = [
+  { value: "PRUEFUNG_AUSSTEHEND", label: "Prüfung ausstehend", tone: "warning" },
+  { value: "KONTAKTAUFNAHME_ERFORDERLICH", label: "Kontaktaufnahme erforderlich", tone: "info" },
+  { value: "RUECKMELDUNG_AUSSTEHEND", label: "Rückmeldung ausstehend", tone: "warning" },
+  { value: "STORNIERUNG_GEPRUEFT", label: "Stornierung geklärt", tone: "success" },
+  { value: "KEINE_STORNIERUNG_ERFORDERLICH", label: "Keine Stornierung erforderlich", tone: "neutral" },
+];
+
+// Art/Richtung einer dokumentierten Storno-Position.
+export const STORNO_POSITION_RICHTUNG: Option[] = [
+  { value: "STORNOGEBUEHR_DIENSTLEISTER", label: "Stornogebühr an Dienstleister", tone: "danger" },
+  { value: "RUECKZAHLUNG_KUNDE", label: "Rückzahlung an Kunde", tone: "warning" },
+  { value: "SONSTIGES", label: "Sonstiges", tone: "neutral" },
+];
+
+// Bearbeitungsstand einer Storno-Position. "VEREINBART" belegt ausdrücklich KEINEN tatsächlichen
+// Geldfluss (keine Rückerstattung, keine Gutschrift).
+export const STORNO_POSITION_STATUS: Option[] = [
+  { value: "UNGEPRUEFT", label: "Noch ungeklärt", tone: "warning" },
+  { value: "GESCHAETZT", label: "Möglich / geschätzt", tone: "info" },
+  { value: "VEREINBART", label: "Vereinbart", tone: "success" },
+];
+
+export function istGueltigerAenderungBuchungStatus(value: string | null | undefined): boolean {
+  return AENDERUNG_BUCHUNG_STATUS.some((option) => option.value === value);
+}
+
+export function istGueltigerStornoBuchungStatus(value: string | null | undefined): boolean {
+  return STORNO_BUCHUNG_STATUS.some((option) => option.value === value);
+}
+
+export function istGueltigeStornoPositionRichtung(value: string | null | undefined): boolean {
+  return STORNO_POSITION_RICHTUNG.some((option) => option.value === value);
+}
+
+export function istGueltigerStornoPositionStatus(value: string | null | undefined): boolean {
+  return STORNO_POSITION_STATUS.some((option) => option.value === value);
+}

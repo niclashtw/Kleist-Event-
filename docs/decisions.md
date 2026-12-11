@@ -805,6 +805,127 @@ Weitere fachliche und technische Entscheidungen werden während der Entwicklung 
   Gutschriften/Stornorechnungen, Mahnwesen, automatischer Versand/Zahlungsverkehr, Buchhaltung/Steuer,
   Bankanbindung und Rechte-/Benutzerverwaltung.
 
+## F-010 – Veranstaltungsänderungen und Stornierungen (11.12.2026)
+
+Grundlage: verbindliche Kundenanforderungen aus SPEC.md (Nachrichten 4, 5, 14, 18, 19) sowie die
+freigegebenen Ergänzungen. Technische Erweiterungen sind ausdrücklich **Implementierungsentscheidungen**
+und keine neu bestätigten Kundenanforderungen.
+
+- **Änderungsmodell:** Neue Entitäten `VeranstaltungAenderung` und `AenderungBuchung`. Wesentliche
+  Felder (Teilnehmerzahl, Veranstaltungsdatum, Ort, Auftragswert/Budget, Veranstaltungsstatus) werden
+  beim Speichern serverseitig verglichen (`lib/aenderungen.ts`). Nur tatsächlich veränderte Werte
+  erzeugen Einträge (vorheriger Wert, neuer Wert, Zeitpunkt, optionaler Grund). Gleichzeitig geänderte
+  Felder teilen sich eine gemeinsame `gruppe` (Zufalls-UUID). Unveränderte Werte und gewöhnliche
+  Textkorrekturen (z. B. Bezeichnung) werden nicht protokolliert. Der Verlauf ist über den neuen Tab
+  „Änderungen" einsehbar.
+- **Umgehungsschutz:** Die bestehende Server-Action `updateVeranstaltung` (der einzige Bearbeitungsweg)
+  protokolliert die Änderungen. Ein Kundenwechsel wird blockiert, sobald bereits Rechnungen oder
+  Anzahlungen existieren, damit historische Geschäftsvorgänge nicht versehentlich einem anderen Kunden
+  zugeordnet werden. `createVeranstaltung` erlaubt den Status ABGESAGT nicht beim Anlegen. Auch der
+  Veranstaltungsstatus lässt sich über die normale Bearbeitung nicht umgehen: Ein Setzen auf ABGESAGT
+  ohne dokumentierten Stornierungsvorgang sowie eine stille Wiederaufnahme (ABGESAGT → anderer Status)
+  werden serverseitig abgelehnt und auf die Aktionen „Absagen"/„Wiederaufnehmen" verwiesen.
+- **Betroffene Buchungen:** Nach einer prüfpflichtigen Änderung wählt Sabine betroffene Buchungen manuell
+  aus oder bestätigt ausdrücklich „Keine Buchung betroffen". Zuordnungen werden serverseitig auf dieselbe
+  Veranstaltung geprüft. Bearbeitungsstand je Buchung: Prüfung ausstehend, Anpassung erforderlich, Keine
+  Anpassung erforderlich, Erledigt (technische Vorschläge). Keine automatische Preis- oder
+  Vertragsänderung, keine automatische Kontaktaufnahme; Anpassungen laufen über die bestehende
+  Nachtragsverwaltung.
+- **Datumsänderungen:** Der Vendor-Cutoff (BR04) und die BR05-Restrechnungsfrist werden aus dem
+  Veranstaltungsdatum neu berechnet. Bestehende Termine, Aufgaben und individuell vereinbarte
+  Vertragsfristen werden **nicht** automatisch verschoben. Mögliche Konflikte werden als Prüfbedarf
+  gezeigt, nicht als zwingend falsch behauptet. Historische Versanddaten und Zahlungen bleiben unverändert.
+- **Auftragswertänderungen:** Es gilt weiterhin die bestehende Anzahlungs-, Budget- und Rechnungslogik.
+  Eine Erhöhung kann die erforderliche Anzahlung erhöhen, eine Senkung erzeugt keine falsche zusätzliche
+  Anzahlungspflicht. Neue verbindliche Verpflichtungen müssen BR01–BR03 erfüllen; festgeschriebene
+  Rechnungen werden nicht überschrieben. Budgetfreigaben bleiben historisch erhalten.
+- **Stornierungsvorgang:** Neue Entität `StornoVorgang` (Veranstaltung, tatsächlicher Absagezeitpunkt
+  `abgesagtAm`, Erfassungszeitpunkt `erfasstAm`, Pflichtgrund, `aufgehobenAm`). Der Veranstaltungsstatus
+  bleibt ausschließlich ABGESAGT – kein zweiter Status. Der tatsächliche Absagezeitpunkt (auch
+  nachträglich, in der Vergangenheit) ist vom Erfassungszeitpunkt getrennt; zukünftige Zeitpunkte werden
+  abgelehnt. Eine wiederholte Übermittlung erzeugt keinen zweiten aktiven Vorgang; nach einer
+  Wiederaufnahme erzeugt eine erneute Absage einen neuen Vorgang. Bereits vor F-010 abgesagte
+  Veranstaltungen können nachträglich dokumentiert werden (keine erfundenen Absagedaten).
+- **Dienstleisterbezogene Stornierungsbearbeitung:** Neue Entität `StornoBuchung` je Buchung eines
+  Vorgangs. Status: Prüfung ausstehend, Kontaktaufnahme erforderlich, Rückmeldung ausstehend,
+  Stornierung geklärt, Keine Stornierung erforderlich. Optional: Kontaktzeitpunkt, Klärungszeitpunkt,
+  Vertragsbezug, Notiz. Der ursprüngliche Buchungsstatus bleibt erhalten; kein neuer Buchungsstatus.
+  Eine Absage storniert keine Verträge automatisch. Eine tatsächlich geklärte Vertragsstornierung
+  („Stornierung geklärt") ist von einer nur intern erledigten Prüfung unterscheidbar; ein so geklärter
+  Vertrag kann nicht ohne erneute Prüfung als Bestätigungsgrundlage dienen.
+- **Stornierungscheckliste (Idempotenz):** Die zehn Checklistenpunkte werden als bestehende Aufgaben mit
+  `kategorie = "STORNO"`, stabiler `schrittKennung` und `stornoVorgangId` angelegt. Die Eindeutigkeit
+  beruht auf `@@unique([stornoVorgangId, schrittKennung])`, nicht auf der bearbeitbaren Bezeichnung.
+  Wiederholtes Auslösen erzeugt keine Duplikate; erledigte Schritte bleiben erhalten. Eine vollständig
+  abgehakte Checkliste bedeutet nicht automatisch, dass alle finanziellen Verpflichtungen erfüllt sind.
+  Keine automatische E-Mail-Versendung.
+- **Stornokosten und Rückzahlungen:** Neue Entitäten `StornoPosition` und `StornoPositionEreignis`
+  (Dokumentation, kein zweites Zahlungssystem). Richtungen: Stornogebühr an Dienstleister, Rückzahlung
+  an Kunde, Sonstiges. Stand: Noch ungeklärt, Möglich/geschätzt, Vereinbart. `VEREINBART` belegt
+  ausdrücklich **keinen** tatsächlichen Geldfluss; eine vereinbarte Rückzahlung ist keine ausgeführte
+  Rückzahlung. Keine automatische Rückerstattung, Gutschrift oder Änderung bestehender Rechnungen.
+  Korrekturen werden über `StornoPositionEreignis` nachvollziehbar gehalten.
+- **Rechnerische Gebührenorientierung (`lib/storno.ts`):** Nur bei genau einer eindeutig anwendbaren
+  dokumentierten Stornostufe wird gerechnet (Status ORIENTIERUNG, ausdrücklich unverbindlich). Fehlende,
+  mehrdeutige oder gleichzeitig greifende Stufen sowie unklare Bezugsgrößen führen zu KEINE_GRUNDLAGE
+  bzw. MEHRDEUTIG ohne Zahl. Eine prozentuale Gebühr wird nur auf eine eindeutig zuordenbare Bezugsgröße
+  (Vertragswert, Buchungswert, Auftragswert) angewendet – nie pauschal auf die effektiven Buchungskosten.
+  Keine rechtliche Bewertung, keine Entscheidung über Kundenansprüche oder einbehaltene Zahlungen.
+- **Finanzielle Auswirkungen:** Der Stornierungsbereich nutzt die bestehende Finanzübersicht (F-009).
+  Ursprüngliche Vertragsverpflichtungen und Stornokosten werden getrennt dargestellt und nicht addiert
+  (Beispiel: 10.000 € Vertrag + 2.000 € Stornogebühr ≠ 12.000 € Gesamtkosten; die ursprünglichen
+  Verpflichtungen werden aber auch nicht ohne Grundlage auf 2.000 € reduziert). Keine irreführende
+  endgültige Gewinn-/Verlustrechnung. Keine Doppelzählung.
+- **Wiederaufnahme:** Setzt eine ausdrückliche Bestätigung voraus und erhält Absagehistorie, erledigte
+  Checklistenpunkte, dokumentierte Stornierungen, Verträge, Rechnungen und Zahlungen. Eine Wiederaufnahme
+  macht tatsächlich erfolgte Vertragsstornierungen nicht rückgängig; betroffene Dienstleister müssen
+  erneut geprüft werden. Eine bestätigte Wiederaufnahme setzt weiterhin die erforderliche Anzahlung
+  voraus (BR01). Eine Wiederaufnahme ist ausschließlich über die ausdrücklich bestätigte Aktion möglich;
+  der laufende Stornierungsvorgang wird dabei als aufgehoben markiert, bleibt aber vollständig erhalten.
+  Eine spätere erneute Absage erzeugt einen eigenen neuen Vorgang mit eigener Checkliste.
+- **Integration der Geschäftsregeln:** BR01–BR05 bleiben vollständig wirksam. Für eine abgesagte
+  Veranstaltung werden neue verbindliche Buchungen und neue positive Nachträge serverseitig blockiert;
+  die finanzielle Abwicklung/Dokumentation bleibt möglich. Abgesagte Veranstaltungen erzeugen keine
+  aktiven Vendor-Cutoff- oder Restrechnungswarnungen; historische Fristinformationen bleiben nachvollziehbar.
+- **Dashboard und Aufgaben:** Abgesagte Veranstaltungen bleiben aus dem aktiven gesicherten
+  Auftragsvolumen ausgeschlossen. Kompakte Hinweise (`data-testid="f010-hinweise"`) zeigen laufende
+  Stornierungsbearbeitungen, offene Stornierungsaufgaben und offene Änderungsprüfungen. Normale Aufgaben
+  abgesagter Veranstaltungen bleiben ausgeblendet; offene Stornierungsaufgaben eines laufenden Vorgangs
+  bleiben sichtbar (`istSichtbareAufgabe`). Stornierungsaufgaben sind dabei ausschließlich an ihren
+  laufenden, nicht aufgehobenen Vorgang gebunden, sodass nach einer Wiederaufnahme keine alten
+  Checklistenpunkte als aktive Aufgaben erscheinen. Historische/aufgehobene Vorgänge erzeugen keine
+  aktiven Warnungen. Kein neuer Hauptmenüpunkt; die F-010-Oberfläche liegt in der Veranstaltungsdetailseite
+  (Tabs „Änderungen" und „Stornierung", Aktionen „Absagen"/„Wiederaufnehmen").
+- **Datenmodelländerung / Migration:** Additive Migrationen
+  `20261211113821_add_veranstaltung_aenderung_storno` (neue Tabellen `VeranstaltungAenderung`,
+  `AenderungBuchung`, `StornoVorgang`, `StornoBuchung`, `StornoPosition`, `StornoPositionEreignis`;
+  neue Spalten `Aufgabe.kategorie`, `Aufgabe.schrittKennung`, `Aufgabe.stornoVorgangId`) und
+  `20261211114422_f010_cascade_fk` (Cascade-Fremdschlüssel der neuen Tabellen; Löschschutz erfolgt in
+  der Server-Action, nicht über `Restrict`, damit bestehende Aufräum-Helfer der Tests weiter funktionieren).
+  Bestehende Daten bleiben vollständig erhalten. `deleteVeranstaltung` schützt Veranstaltungen mit
+  Änderungsverlauf oder Stornierungsvorgängen; `deleteBuchung` schützt Buchungen mit Änderungs- oder
+  Stornierungsverlauf. Beide Schutzprüfungen erfolgen in der Server-Action.
+- **Tests:** Ergänzt wurden `tests/aenderungen-logik.test.ts`, `tests/aenderungen-actions.test.ts`,
+  `tests/storno-logik.test.ts`, `tests/storno-actions.test.ts`, `tests/f010-zeitzone.test.ts` sowie die
+  drei Browserabläufe in `e2e/f-010.spec.ts` (Änderung 80 → 110 inkl. Nachtrag/Budget, Absage mit
+  mehreren Buchungen und Finanzen, Wiederaufnahme und erneute Absage). Stand nach F-010:
+  **436 Vitest-Tests** und **29 Playwright-Tests** erfolgreich, TypeScript-Check sauber,
+  Webpack-Produktions-Build erfolgreich. Die Zeitzonentests laufen unter `TZ=UTC` und
+  `TZ=Europe/Berlin` identisch. Visuelle Prüfung bei 1440 × 900, 1280 × 800 und 390 × 844.
+- **Technische Erweiterungen (Implementierungsentscheidungen, keine neuen Kundenanforderungen):**
+  Die Bearbeitungsstatus für Änderungsprüfungen und Dienstleister-Stornierungen, die Struktur der
+  Checkliste, die rechnerische Gebührenorientierung und die Statusbezeichnungen der `StornoPosition`.
+- **Offene fachliche Fragen (nicht eigenmächtig entschieden):** (1) Genaue Behandlung von Stornogebühren
+  und Rückerstattungen im Budget (die SPEC führt dies als offene Kundenfrage). (2) Ob tatsächlich
+  vereinbarte Stornokosten und manuell dokumentierte Rückzahlungen verpflichtend zu erfassen sind.
+  (3) Ob Abweichungen vom regulären Restrechnungsbetrag generell freigegeben sind. (4) Rechte des
+  Ehemanns (V1 weiterhin nur Sabine).
+- **Abgrenzung zu F-011:** Nicht Bestandteil von F-010 sind Kundenhistorie und Veranstaltungsvorlagen
+  (F-011), automatische rechtliche Prüfung, automatische Vertragskündigung, automatischer E-Mail-Versand,
+  automatischer Zahlungsverkehr, vollständige Finanzbuchhaltung, Steuerberechnung und komplexe
+  Benutzerverwaltung.
+
 ## Weitere Entscheidungen
+
 
 Weitere fachliche und technische Entscheidungen werden während der Entwicklung mit Datum und Begründung ergänzt.

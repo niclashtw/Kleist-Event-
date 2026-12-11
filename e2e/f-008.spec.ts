@@ -189,12 +189,14 @@ test("F-008 Löschschutz und Absage ohne Datenverlust", async ({ page }) => {
   // Unterzeichneter Vertrag ist vor Löschung geschützt.
   await expect(page.getByRole("button", { name: "Löschen" })).toHaveCount(0);
 
-  // Veranstaltung absagen.
+  // Veranstaltung absagen (dokumentierter Stornierungsprozess, F-010).
   await page.goto("/veranstaltungen");
   await page.getByRole("link", { name: "F8 Gala" }).click();
-  await page.getByRole("link", { name: "Bearbeiten", exact: true }).click();
-  await page.getByLabel("Veranstaltungsstatus").selectOption({ label: "Abgesagt" });
-  await page.getByRole("button", { name: "Änderungen speichern" }).click();
+  await page.getByRole("link", { name: "Absagen", exact: true }).click();
+  await page.getByLabel("Tatsächlicher Absagezeitpunkt").fill("2020-01-01");
+  await page.getByLabel("Absagegrund").fill("Kunde hat abgesagt");
+  await page.getByRole("checkbox", { name: /Ich bestätige die Absage/ }).check();
+  await page.getByRole("button", { name: "Veranstaltung absagen" }).click();
   await expect(page.getByText("Abgesagt").first()).toBeVisible();
 
   // Vertrag bleibt vollständig erhalten.

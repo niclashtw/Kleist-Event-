@@ -112,6 +112,21 @@ export function VeranstaltungForm({
 
       </div>
 
+      <Field
+        label="Änderungsgrund (optional)"
+        htmlFor="aenderungsgrund"
+        hint="Wird bei wesentlichen Änderungen (Teilnehmerzahl, Datum, Ort, Auftragswert) im Änderungsverlauf dokumentiert."
+      >
+        <input
+          id="aenderungsgrund"
+          name="aenderungsgrund"
+          className="input"
+          placeholder="z. B. Kunde hat Teilnehmerzahl erhöht"
+          defaultValue={values.aenderungsgrund ?? ""}
+          autoComplete="off"
+        />
+      </Field>
+
       <p className="rounded-xl border border-line bg-surface-muted/60 px-4 py-3 text-xs leading-relaxed text-ink-soft">
         <span className="font-medium text-ink">Hinweis zum Status:</span> Angebots- und Veranstaltungsstatus sind frei
         wählbar. Der Status <span className="font-medium text-ink">Bestätigt</span> setzt voraus, dass die erforderliche
