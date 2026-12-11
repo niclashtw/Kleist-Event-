@@ -18,8 +18,9 @@ import {
 
 export const BUDGET_WARNSCHWELLE_PROZENT = 85;
 
-// Unverbindliche Kosten: Anfragen und Zusagen.
-export const UNVERBINDLICHE_KOSTEN_STATUS = ["ANGEFRAGT", "ZUGESAGT"] as const;
+// Unverbindliche Kosten: aus Vorlagen uebernommene Planungen (GEPLANT), Anfragen und Zusagen.
+// GEPLANT zaehlt ausschliesslich als Prognose, nie als verbindlicher Kostenbestandteil.
+export const UNVERBINDLICHE_KOSTEN_STATUS = ["GEPLANT", "ANGEFRAGT", "ZUGESAGT"] as const;
 // Verbindliche Kosten: bestaetigt, durchgefuehrt, bezahlt.
 export const VERBINDLICHE_KOSTEN_STATUS = ["BESTAETIGT", "DURCHGEFUEHRT", "BEZAHLT"] as const;
 // Bereits bezahlte Dienstleisterkosten (manuell erfasster Status, keine Bank-/Rechnungspruefung).

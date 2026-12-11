@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Info,
+  LayoutTemplate,
   Lock,
   Pencil,
   Plus,
@@ -16,8 +17,9 @@ import { prisma } from "@/lib/prisma";
 import { Badge, Card, CardHeader, DetailItem, PageHeader, PageTabs, ProgressBar, cn } from "@/components/ui";
 import { BudgetOverview, type BudgetFreigabeEintrag } from "@/components/budget-overview";
 import { DeleteButton } from "@/components/delete-button";
-import { deleteVeranstaltung } from "@/app/veranstaltungen/actions";
+import { deleteVeranstaltung, speichereErfahrungsnotiz } from "@/app/veranstaltungen/actions";
 import { deleteAnzahlung } from "@/app/anzahlungen/actions";
+import { ErfahrungsnotizForm } from "@/components/erfahrungsnotiz-form";
 import {
   ANGEBOTSSTATUS,
   ANZAHLUNGSSTATUS,
@@ -265,6 +267,10 @@ export default async function VeranstaltungDetailPage({
               <Pencil className="h-4 w-4" />
               Bearbeiten
             </Link>
+            <Link href={`/veranstaltungen/${veranstaltung.id}/als-vorlage`} className="btn btn-secondary">
+              <LayoutTemplate className="h-4 w-4" />
+              Als Vorlage speichern
+            </Link>
             <DeleteButton
               action={deleteVeranstaltung}
               id={veranstaltung.id}
@@ -452,6 +458,19 @@ export default async function VeranstaltungDetailPage({
               </div>
             </Card>
           </div>
+
+          <Card className="mt-6">
+            <CardHeader
+              title="Erfahrungen aus dieser Veranstaltung"
+              description="Kompakte Notiz: Was lief gut? Welche Schwierigkeiten gab es? Was beim nächsten Mal beachten?"
+            />
+            <div className="p-5">
+              <ErfahrungsnotizForm
+                action={speichereErfahrungsnotiz.bind(null, veranstaltung.id)}
+                initial={{ errors: {}, values: { erfahrungsnotiz: veranstaltung.erfahrungsnotiz ?? "" } }}
+              />
+            </div>
+          </Card>
 
           <Card className="mt-6">
             <CardHeader

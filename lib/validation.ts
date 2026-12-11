@@ -13,6 +13,7 @@ import {
   ANZAHLUNGSSTATUS,
   BUCHUNGSSTATUS,
   KUNDENTYPEN,
+  VERANSTALTUNGSARTEN,
   VERANSTALTUNGSSTATUS,
   istGueltigeRechnungsart,
   istGueltigeRechnungsrichtung,
@@ -782,5 +783,111 @@ export function validateStornoPosition(input: {
     errors.beschreibung = `Die Beschreibung darf höchstens ${STORNO_POSITION_BESCHREIBUNG_MAX} Zeichen enthalten.`;
   }
 
+  return errors;
+}
+
+// --- F-011: Veranstaltungsvorlagen und Erfahrungsnotizen ---
+
+export const VORLAGE_NAME_MAX = 200;
+export const VORLAGE_BESCHREIBUNG_MAX = 2000;
+export const ERFAHRUNGSNOTIZ_MAX = 4000;
+
+export type VorlageInput = {
+  name: string;
+  art: string;
+  typischeTeilnehmerzahl: string;
+  budgetRichtwert: string;
+};
+
+/** Validiert die Kopfdaten einer Veranstaltungsvorlage. */
+export function validateVorlage(input: VorlageInput): Errors {
+  const errors: Errors = {};
+
+  const name = input.name.trim();
+  if (!name) {
+    errors.name = "Bitte einen Vorlagennamen angeben.";
+  } else if (name.length > VORLAGE_NAME_MAX) {
+    errors.name = `Der Vorlagenname darf höchstens ${VORLAGE_NAME_MAX} Zeichen enthalten.`;
+  }
+
+  if (input.art && !VERANSTALTUNGSARTEN.some((option) => option.value === input.art)) {
+    errors.art = "Bitte eine gültige Veranstaltungsart wählen.";
+  }
+
+  if (input.typischeTeilnehmerzahl.trim()) {
+    const wert = Number(input.typischeTeilnehmerzahl);
+    if (!Number.isInteger(wert) || wert <= 0) {
+      errors.typischeTeilnehmerzahl = "Bitte eine ganze Zahl größer 0 angeben.";
+    }
+  }
+
+  if (input.budgetRichtwert.trim()) {
+    const cents = parseEuroToCents(input.budgetRichtwert);
+    if (cents === null || Number.isNaN(cents)) {
+      errors.budgetRichtwert = "Bitte einen gültigen Betrag angeben, z. B. 12500,00.";
+    } else if (cents < 0) {
+      errors.budgetRichtwert = "Der Budgetrichtwert darf nicht negativ sein.";
+    }
+  }
+
+  return errors;
+}
+
+export type VeranstaltungAusVorlageInput = {
+  vorlageId: string;
+  kundeId: string;
+  bezeichnung: string;
+  datum: string;
+  teilnehmerzahl: string;
+  budget: string;
+};
+
+/** Validiert die Eingaben zum Erstellen einer Veranstaltung aus einer Vorlage. */
+export function validateVeranstaltungAusVorlage(input: VeranstaltungAusVorlageInput): Errors {
+  const errors: Errors = {};
+
+  if (!input.vorlageId.trim()) {
+    errors.vorlageId = "Bitte eine Vorlage auswählen.";
+  }
+
+  if (!input.kundeId.trim()) {
+    errors.kundeId = "Bitte einen Kunden auswählen.";
+  }
+
+  if (!input.bezeichnung.trim()) {
+    errors.bezeichnung = "Bitte eine Bezeichnung angeben.";
+  }
+
+  if (!input.datum.trim()) {
+    errors.datum = "Bitte das neue Veranstaltungsdatum angeben.";
+  } else if (!isValidDateInput(input.datum)) {
+    errors.datum = "Bitte ein gültiges Datum wählen.";
+  }
+
+  if (input.teilnehmerzahl.trim()) {
+    const wert = Number(input.teilnehmerzahl);
+    if (!Number.isInteger(wert) || wert <= 0) {
+      errors.teilnehmerzahl = "Bitte eine ganze Zahl größer 0 angeben.";
+    }
+  }
+
+  if (input.budget.trim()) {
+    const cents = parseEuroToCents(input.budget);
+    if (cents === null || Number.isNaN(cents)) {
+      errors.budget = "Bitte einen gültigen Betrag angeben, z. B. 12500,00.";
+    } else if (cents < 0) {
+      errors.budget = "Der Auftragswert darf nicht negativ sein.";
+    }
+  }
+
+  return errors;
+}
+
+/** Validiert eine veranstaltungsbezogene Erfahrungsnotiz (kompakter Freitext). */
+export function validateErfahrungsnotiz(input: { erfahrungsnotiz: string }): Errors {
+  const errors: Errors = {};
+  if (input.erfahrungsnotiz.trim().length > ERFAHRUNGSNOTIZ_MAX) {
+    errors.erfahrungsnotiz = `Die Erfahrungsnotiz darf höchstens ${ERFAHRUNGSNOTIZ_MAX} Zeichen enthalten.`;
+  }
   return errors;
 }

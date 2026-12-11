@@ -164,9 +164,14 @@ export async function updateBuchung(id: string, _prev: FormState, formData: Form
   }
 
   // Beim Ersetzen eines unverbindlichen Dienstleisters wird die bisherige Zusage zurueckgesetzt:
-  // der neue Dienstleister startet wieder als "Angefragt".
+  // der neue Dienstleister startet wieder als "Angefragt". Eine nur geplante (GEPLANT) Position
+  // bleibt "Geplant – noch nicht angefragt", weil keine Kontaktaufnahme erfolgt ist.
   const zielStatus =
-    dienstleisterWechsel && istUnverbindlich(values.status) ? "ANGEFRAGT" : values.status;
+    dienstleisterWechsel && istUnverbindlich(values.status)
+      ? bestehend.status === "GEPLANT"
+        ? "GEPLANT"
+        : "ANGEFRAGT"
+      : values.status;
 
   // Ungültige Statuswechsel serverseitig verhindern.
   if (zielStatus !== bestehend.status && !istStatusWechselErlaubt(bestehend.status, zielStatus)) {
@@ -247,7 +252,11 @@ export async function updateBuchung(id: string, _prev: FormState, formData: Form
       }
 
       const jetztZielStatus =
-        jetztWechsel && istUnverbindlich(values.status) ? "ANGEFRAGT" : values.status;
+        jetztWechsel && istUnverbindlich(values.status)
+          ? aktuell.status === "GEPLANT"
+            ? "GEPLANT"
+            : "ANGEFRAGT"
+          : values.status;
 
       if (jetztZielStatus !== aktuell.status && !istStatusWechselErlaubt(aktuell.status, jetztZielStatus)) {
         throw new BuchungFehler("status", "Dieser Statuswechsel ist nicht zulässig.");

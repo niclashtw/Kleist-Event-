@@ -925,6 +925,96 @@ und keine neu bestätigten Kundenanforderungen.
   automatischer Zahlungsverkehr, vollständige Finanzbuchhaltung, Steuerberechnung und komplexe
   Benutzerverwaltung.
 
+## F-011 – Kundenhistorie und Veranstaltungsvorlagen (11.12.2026)
+
+- **Kundenhistorie und Kennzahlen:** Die Kundendetailseite zeigt die Veranstaltungen ausschließlich
+  aus der bestehenden Beziehung `Kunde → Veranstaltung` (keine doppelte Speicherung). Gruppiert wird
+  nach *Aktuell laufend* (`GEPLANT` ohne abgelehntes Angebot, `BESTAETIGT`), *Durchgeführt*
+  (`DURCHGEFUEHRT`), *Abgesagt* (`ABGESAGT`) und *Abgelehnte Angebote* (`GEPLANT` + `ABGELEHNT`).
+  Die Gruppierung nutzt die bestehenden Dashboard-Helfer (`istAktiveVeranstaltung`,
+  `istAbgeschlosseneVeranstaltung`, `istAbgesagteVeranstaltung`). Kennzahlen: Anzahl gesamt, aktiv,
+  durchgeführt, abgesagt sowie der Auftragswert durchgeführter Veranstaltungen. Der Auftragswert ist
+  ausdrücklich **kein tatsächlich realisierter Umsatz** (Hinweis an der Kennzahl). Eine zusätzliche
+  Zahlungs-, Gewinn- oder Umsatzkennzahl wurde bewusst nicht ergänzt. Die Kennzahlen sind mit
+  „Gesamte Kundenhistorie“ bzw. „Gefilterter Zeitraum“ eindeutig beschriftet. Filter nach Jahr,
+  Veranstaltungsart und Status sowie direkte Links zu den Veranstaltungen sind umgesetzt.
+- **Erfahrungsnotizen:** Neue optionale Spalte `Veranstaltung.erfahrungsnotiz` (kompakter Freitext:
+  was lief gut, welche Schwierigkeiten, was beim nächsten Mal beachten). Die Notiz ist in der
+  Übersicht der Veranstaltungsdetailseite editierbar und in der Kundenhistorie als Kurzhinweis
+  sichtbar. Sie ändert keine Kundenpräferenzen oder Dienstleisterbewertungen und wird nicht
+  automatisch in Vorlagen übernommen. Umsetzungsvorschlag, keine neue bestätigte Kundenanforderung.
+- **Vorlagenmodell:** Eigenständige Entitäten `VeranstaltungVorlage`, `VorlageDienstleister`,
+  `VorlageAufgabe`, `VorlageTermin`. Eine Vorlage ist ein Snapshot und keine echte Veranstaltung und
+  erzeugt von sich aus keine Buchungen, Aufgaben, Termine, Rechnungen oder Verpflichtungen. Änderungen
+  an der Ursprungsveranstaltung verändern eine gespeicherte Vorlage nicht; Änderungen oder Löschungen
+  der Vorlage verändern bereits daraus erstellte Veranstaltungen nicht. Es gibt keine dauerhafte
+  Referenz von Veranstaltungen zur Vorlage.
+- **Allgemeine und kundenbezogene Vorlagen:** Ein gemeinsames Modell mit optionaler `kundeId`
+  (`null` = allgemein, gesetzt = kundenbezogen). Kundenbezogene Vorlagen sind ausschließlich für den
+  zugeordneten Kunden verwendbar; die Prüfung erfolgt serverseitig in `erstelleVeranstaltungAusVorlage`.
+- **Kundenbezogener Löschschutz:** `VeranstaltungVorlage.kundeId` ist `onDelete: Restrict`. Zusätzlich
+  prüft `deleteKunde` die Anzahl kundenbezogener Vorlagen und verweigert das Löschen mit einer
+  freundlichen Meldung. Dadurch kann eine kundenbezogene Vorlage **nicht** unbemerkt zu einer
+  allgemeinen Vorlage werden; eine Umwandlung ist nur bewusst über das Bearbeiten-Formular möglich
+  (mit Hinweis zur Prüfung kundenspezifischer Inhalte). Für allgemeine Vorlagen zeigt die UI einen
+  Hinweis, keine kundenspezifischen Inhalte aufzunehmen.
+- **Neuer Buchungsstatus GEPLANT:** Neuer unverbindlicher Ausgangsstatus „Geplant – noch nicht
+  angefragt“ (`lib/options.ts`), ausschließlich für aus Vorlagen übernommene Positionen. Er belegt
+  ausdrücklich **keine** Kontaktaufnahme und unterscheidet sich damit klar von `ANGEFRAGT`. Reguläre
+  Weiterentwicklung `GEPLANT → ANGEFRAGT → ZUGESAGT → verbindlich`. GEPLANT zählt in der
+  Budgetprognose (`lib/budget.ts`) als unverbindlich und bei der Cutoff-Überwachung (`lib/cutoff.ts`)
+  als offen (BR04/NA01). Beim Dienstleistertausch bleibt eine GEPLANT-Position GEPLANT (kein
+  fälschliches Zurücksetzen auf „Angefragt“). Dies ist eine bewusste Erweiterung der Statusliste aus
+  der SPEC (Implementierungsentscheidung, siehe „Verbleibende offene Kundenfragen“).
+- **Historische Preisrichtwerte:** Übernommene Preise sind ausschließlich unverbindliche Richtwerte
+  (`VorlageDienstleister.richtwertCent` → `Buchung.geplantCent`). Es werden keine Verträge,
+  Anzahlungen, Rechnungen, Zahlungen, Budgetfreigaben, Risikoakzeptanzen, Änderungsverläufe,
+  Stornierungen oder Erledigungszeitpunkte übernommen. Die neue Veranstaltung beginnt finanziell und
+  vertraglich unabhängig.
+- **Relative Aufgabenfristen und vorläufige Termine:** `VorlageAufgabe.faelligkeitVersatzTage` und
+  `VorlageTermin.datumVersatzTage` sind relative Abstände zum Veranstaltungsdatum. Neue Fristen und
+  Termindaten werden mit `addDays` (Europe/Berlin, sommerzeitstabil) berechnet und vor dem Speichern
+  angezeigt. Übernommene Termine werden mit dem Präfix „Vorläufig: “ als vorläufige
+  Planungsvorschläge gekennzeichnet (keine vereinbarte Besprechung). Stornierungsaufgaben und
+  Checklisten aus F-010 werden nie übernommen; neue Aufgaben beginnen stets unerledigt.
+- **Integration der Geschäftsregeln:** BR01–BR05 bleiben vollständig wirksam. Eine neue Veranstaltung
+  aus einer Vorlage beginnt ohne Anzahlung (`angebotsstatus = OFFEN`, `veranstaltungsstatus = GEPLANT`,
+  `anzahlungsstatus = OFFEN`); verbindliche Buchungen sind gesperrt, bis eine eigene Anzahlung
+  eingeht (BR01). Vorlagenbuchungen sind unverbindlich (GEPLANT) und damit nicht bestätigbar ohne
+  eigene Vertragsgrundlage (BR02). Die Budgetüberwachung erfolgt ausschließlich aus den neuen
+  Buchungen (BR03). Der Vendor-Cutoff wird aus dem neuen Datum berechnet (BR04, 21 Tage), die
+  Restrechnungsfrist aus dem neuen Datum (BR05, 14 Tage). Eine Vorlage ist kein Umgehungsweg.
+- **Datenintegrität:** Veranstaltung und ausgewählte untergeordnete Datensätze werden transaktional
+  erstellt (`prisma.$transaction`). Doppelte Formularübermittlung wird über `verbraucheToken`
+  (`lib/idempotenz.ts`) verhindert. Zuordnungen werden serverseitig geprüft (Vorlage-Zugehörigkeit,
+  Existenz von Kunde und Dienstleistern). Eine fehlende oder gelöschte Dienstleisterreferenz führt
+  nicht zu einer ungültigen Buchung: Die Position kann übersprungen oder durch einen verfügbaren
+  Ersatzdienstleister ersetzt werden; der Firmenname bleibt als Text-Snapshot in der Vorlage erhalten.
+  Gelöschte Dienstleister werden nicht automatisch neu erstellt.
+- **Migration:** Additive, datenerhaltende Migration `20261211123736_add_veranstaltung_vorlage`
+  (neue Tabellen `VeranstaltungVorlage`, `VorlageDienstleister`, `VorlageAufgabe`, `VorlageTermin`;
+  neue Spalte `Veranstaltung.erfahrungsnotiz`). Bestehende Daten bleiben vollständig erhalten.
+- **Benutzeroberfläche:** Kein neuer Hauptmenüpunkt. Erweiterte Kundenakte, Aktion „Als Vorlage
+  speichern“ in der Veranstaltungsdetailseite, Vorlagenübersicht und „Aus Vorlage erstellen“ in der
+  Veranstaltungsverwaltung, Vorschau der zu übernehmenden Inhalte, Bearbeiten/Löschen von Vorlagen.
+  Ausschließlich DESIGN-01 und bestehende Komponenten; keine Feature- oder BR-Codes in der UI.
+- **Tests:** Ergänzt wurden `tests/vorlagen-logik.test.ts`, `tests/vorlagen-actions.test.ts`,
+  `tests/f011-zeitzone.test.ts` sowie zwei Browserabläufe in `e2e/f-011.spec.ts`. Stand nach F-011:
+  **466 Vitest-Tests in 43 Dateien** und **31 Playwright-Tests** erfolgreich, TypeScript-Check sauber,
+  Webpack-Produktions-Build erfolgreich. Zeitzonentests unter `TZ=UTC` und `TZ=Europe/Berlin`
+  identisch. Visuelle Prüfung bei 1440 × 900, 1280 × 800 und 390 × 844.
+- **Technische Entscheidungen (ausdrücklich NICHT vom Kunden bestätigt):** Der neue Buchungsstatus
+  `GEPLANT` („Geplant – noch nicht angefragt“) und die Kennzeichnung übernommener Termine als
+  „Vorläufig: “ sind technische Implementierungsentscheidungen. Ebenso sind die relativen
+  Versatzfelder, die Kennzahlenauswahl und die Vorlagen-UI-Platzierung Umsetzungsvorschläge. Sie
+  sind mit dem Kunden noch nicht abgestimmt und können ohne Datenverlust angepasst werden.
+- **Verbleibende offene Kundenfragen:** (1) Der neue Buchungsstatus `GEPLANT` erweitert die in der
+  SPEC genannte Statusliste; er ist bewusst als unverbindlicher Ausgangsstatus eingeführt und sollte
+  bei der nächsten Kundenabstimmung bestätigt werden. (2) Ob kundenbezogene Vorlagen später bewusst
+  in allgemeine Vorlagen umgewandelt werden dürfen (aktuell nur manuell über das Bearbeiten-Formular).
+  (3) Wie sensible Kundeninformationen in Erfahrungsnotizen datenschutzkonform behandelt werden
+  (die SPEC führt dies als offene Frage). (4) Rechte des Ehemanns (V1 weiterhin nur Sabine).
+
 ## Weitere Entscheidungen
 
 

@@ -19,7 +19,7 @@ Schrittweise Entwicklung einer Eventmanagement-App auf Grundlage der SPEC.md. Di
 | F-008 | Verträge, Nachträge und Stornobedingungen verwalten | 3 | fertig | BR01–BR03; Buchung, Vertrag, Nachtrag, VertragDokument, StornoStufe |
 | F-009 | Kunden- und Dienstleisterrechnungen sowie Zahlungen verwalten | 3 | fertig | BR01, BR05; Veranstaltung, Buchung, Rechnung, Zahlung |
 | F-010 | Veranstaltungsänderungen und Stornierungen bearbeiten | 3 | fertig | BR01–BR05; Veranstaltung, Buchung, Vertrag, Nachtrag, StornoStufe, Rechnung, Zahlung, Aufgabe |
-| F-011 | Kundenhistorie nutzen und wiederkehrende Veranstaltungen aus Vorlagen erstellen | 3 | offen | Kunde, Veranstaltung, Buchung |
+| F-011 | Kundenhistorie nutzen und wiederkehrende Veranstaltungen aus Vorlagen erstellen | 3 | fertig | BR01–BR05; Kunde, Veranstaltung, Buchung, Aufgabe, Termin, VeranstaltungVorlage |
 
 ## Entwicklungsphasen
 

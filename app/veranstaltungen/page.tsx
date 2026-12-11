@@ -8,6 +8,7 @@ import { formatCents } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { berechneVendorCutoffUebersicht, cutoffStatusLabel, cutoffStatusTone } from "@/lib/cutoff";
 import { berechneBudget, zuBuchungKosten } from "@/lib/budget";
+import { VorlageUebersicht } from "@/components/vorlage-uebersicht";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,15 @@ export const metadata: Metadata = { title: "Veranstaltungen" };
 
 export default async function VeranstaltungenPage() {
   const heute = new Date();
+  const vorlagen = await prisma.veranstaltungVorlage.findMany({
+    orderBy: { name: "asc" },
+    include: {
+      kunde: { select: { name: true } },
+      dienstleister: { select: { id: true } },
+      aufgaben: { select: { id: true } },
+      termine: { select: { id: true } },
+    },
+  });
   const veranstaltungen = await prisma.veranstaltung.findMany({
     orderBy: [{ datum: "asc" }, { erstelltAm: "desc" }],
     include: {
@@ -79,7 +89,8 @@ export default async function VeranstaltungenPage() {
             const aufgabenErledigt = veranstaltung.aufgaben.filter((aufgabe) => aufgabe.erledigt).length;
             const aufgabenProzent = aufgabenGesamt === 0 ? 0 : Math.round((aufgabenErledigt / aufgabenGesamt) * 100);
             const offeneBuchungen = veranstaltung.buchungen.filter(
-              (buchung) => buchung.status === "ANGEFRAGT" || buchung.status === "ZUGESAGT",
+              (buchung) =>
+                buchung.status === "GEPLANT" || buchung.status === "ANGEFRAGT" || buchung.status === "ZUGESAGT",
             ).length;
             const warnung =
               cutoff.warnungAktiv && (cutoff.status === "VORWARNUNG" || cutoff.status === "HEUTE" || cutoff.status === "UEBERSCHRITTEN");
@@ -172,6 +183,22 @@ export default async function VeranstaltungenPage() {
           })}
         </div>
       )}
+
+      <div className="mt-8">
+        <VorlageUebersicht
+          vorlagen={vorlagen.map((vorlage) => ({
+            id: vorlage.id,
+            name: vorlage.name,
+            art: vorlage.art,
+            kundeName: vorlage.kunde?.name ?? null,
+            typischeTeilnehmerzahl: vorlage.typischeTeilnehmerzahl,
+            budgetRichtwertCent: vorlage.budgetRichtwertCent,
+            dienstleister: vorlage.dienstleister,
+            aufgaben: vorlage.aufgaben,
+            termine: vorlage.termine,
+          }))}
+        />
+      </div>
     </div>
   );
 }

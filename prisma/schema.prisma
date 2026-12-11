@@ -21,6 +21,7 @@ model Kunde {
   erstelltAm        DateTime        @default(now())
   geaendertAm       DateTime        @updatedAt
   veranstaltungen   Veranstaltung[]
+  vorlagen          VeranstaltungVorlage[]
 }
 
 // Veranstaltung: gehoert zu genau einem Kunden.
@@ -33,6 +34,7 @@ model Veranstaltung {
   ort                  String?
   teilnehmerzahl       Int?
   budgetCent           Int?
+  erfahrungsnotiz      String?
   angebotsstatus       String   @default("OFFEN")
   veranstaltungsstatus String   @default("GEPLANT")
   anzahlungsstatus     String   @default("OFFEN")
@@ -134,6 +136,7 @@ model Dienstleister {
   geaendertAm       DateTime  @updatedAt
   gewerke           Gewerk[]
   buchungen         Buchung[]
+  vorlagePositionen VorlageDienstleister[]
 }
 
 // Buchung: Anfrage/Beauftragung eines Dienstleisters fuer eine Veranstaltung.
@@ -614,4 +617,83 @@ model StornoPositionEreignis {
   position       StornoPosition @relation(fields: [positionId], references: [id], onDelete: Cascade)
 
   @@index([positionId])
+}
+
+// --- F-011: Wiederverwendbare Veranstaltungsvorlagen ---
+
+// VeranstaltungVorlage: eigenstaendiger, wiederverwendbarer Planungs-Snapshot (KEINE echte
+// Veranstaltung). Eine Vorlage erzeugt von sich aus keine Buchungen, Aufgaben, Termine,
+// Rechnungen oder Zahlungsverpflichtungen. kundeId = null bedeutet allgemein; ist kundeId
+// gesetzt, ist die Vorlage kundenbezogen und darf nur fuer diesen Kunden verwendet werden
+// (serverseitig geprueft). onDelete: Restrict schuetzt Kunden mit Vorlagen vor versehentlichem
+// Loeschen; eine kundenbezogene Vorlage wird dadurch nie unbemerkt zu einer allgemeinen.
+model VeranstaltungVorlage {
+  id                     String   @id @default(cuid())
+  name                   String
+  beschreibung           String?
+  art                    String?
+  typischeTeilnehmerzahl Int?
+  typischerOrt           String?
+  budgetRichtwertCent    Int?
+  erstelltAm             DateTime @default(now())
+  geaendertAm            DateTime @updatedAt
+  kundeId                String?
+  kunde                  Kunde?   @relation(fields: [kundeId], references: [id], onDelete: Restrict)
+  dienstleister          VorlageDienstleister[]
+  aufgaben               VorlageAufgabe[]
+  termine                VorlageTermin[]
+
+  @@index([kundeId])
+}
+
+// VorlageDienstleister: typische Dienstleisterleistung einer Vorlage. Der Firmenname wird als
+// Text-Snapshot gespeichert, damit die Vorlage auch nach dem Loeschen des Dienstleisters
+// verwendbar bleibt. richtwertCent ist ausschliesslich ein unverbindlicher Preisrichtwert.
+model VorlageDienstleister {
+  id                 String   @id @default(cuid())
+  vorlageId          String
+  leistung           String
+  richtwertCent      Int?
+  gewerk             String?
+  reihenfolge        Int      @default(0)
+  dienstleisterId    String?
+  dienstleisterFirma String?
+  vorlage            VeranstaltungVorlage @relation(fields: [vorlageId], references: [id], onDelete: Cascade)
+  dienstleister      Dienstleister?       @relation(fields: [dienstleisterId], references: [id], onDelete: SetNull)
+
+  @@index([vorlageId])
+  @@index([dienstleisterId])
+}
+
+// VorlageAufgabe: gewoehnliche Aufgabe einer Vorlage. faelligkeitVersatzTage ist der relative
+// Abstand zum Veranstaltungsdatum (negativ = davor, null = keine Frist).
+model VorlageAufgabe {
+  id                     String   @id @default(cuid())
+  vorlageId              String
+  bezeichnung            String
+  beschreibung           String?
+  faelligkeitVersatzTage Int?
+  reihenfolge            Int      @default(0)
+  vorlage                VeranstaltungVorlage @relation(fields: [vorlageId], references: [id], onDelete: Cascade)
+
+  @@index([vorlageId])
+}
+
+// VorlageTermin: optionaler Terminvorschlag einer Vorlage. datumVersatzTage ist der relative
+// Abstand zum Veranstaltungsdatum. Uebernommene Termine sind ausdruecklich nur vorlaeufige
+// Planungsvorschlaege und keine bereits vereinbarten Besprechungen.
+model VorlageTermin {
+  id               String   @id @default(cuid())
+  vorlageId        String
+  bezeichnung      String
+  beschreibung     String?
+  datumVersatzTage Int
+  beginnMinuten    Int
+  endeMinuten      Int?
+  endeTagesversatz Int      @default(0)
+  ort              String?
+  reihenfolge      Int      @default(0)
+  vorlage          VeranstaltungVorlage @relation(fields: [vorlageId], references: [id], onDelete: Cascade)
+
+  @@index([vorlageId])
 }

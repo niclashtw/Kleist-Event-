@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { read, type FormState } from "@/lib/forms";
 import { parseEuroToCents } from "@/lib/money";
 import { parseDateInput, subtractDays } from "@/lib/format";
-import { hasErrors, validateVeranstaltung } from "@/lib/validation";
+import { hasErrors, validateErfahrungsnotiz, validateVeranstaltung } from "@/lib/validation";
 import { berechneAnzahlung, summeAnzahlungenCent, syncAnzahlungsstatus } from "@/lib/anzahlung";
 import { VENDOR_CUTOFF_TAGE } from "@/lib/cutoff";
 import { erfordertPruefung, vergleicheVeranstaltung } from "@/lib/aenderungen";
@@ -283,4 +283,29 @@ export async function deleteVeranstaltung(formData: FormData): Promise<void> {
   revalidatePath("/veranstaltungen");
   revalidatePath("/");
   redirect("/veranstaltungen");
+}
+
+/**
+ * Speichert die veranstaltungsbezogene Erfahrungsnotiz (F-011). Kompakter Freitext; die Notiz
+ * veraendert weder Kundenpraeferenzen noch Dienstleisterbewertungen und wird nicht automatisch
+ * in Vorlagen uebernommen.
+ */
+export async function speichereErfahrungsnotiz(
+  id: string,
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const values = { erfahrungsnotiz: read(formData, "erfahrungsnotiz") };
+  const errors = validateErfahrungsnotiz(values);
+  if (hasErrors(errors)) return { errors, values };
+
+  await prisma.veranstaltung.update({
+    where: { id },
+    data: { erfahrungsnotiz: values.erfahrungsnotiz.trim() || null },
+  });
+
+  revalidatePath(`/veranstaltungen/${id}`);
+  revalidatePath("/kunden");
+  revalidatePath("/");
+  return { errors: {}, values: { erfahrungsnotiz: values.erfahrungsnotiz, gespeichert: "1" } };
 }

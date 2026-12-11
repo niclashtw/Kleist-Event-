@@ -28,7 +28,9 @@ export const VORWARNFRIST_TAGE = 7;
 /** Veranstaltungsstatus, fuer die keine aktive Fristwarnung erscheint. */
 export const INAKTIVE_VERANSTALTUNGSSTATUS = ["ABGESAGT", "DURCHGEFUEHRT"] as const;
 
-export const UNVERBINDLICH = ["ANGEFRAGT", "ZUGESAGT"] as const;
+// Unverbindlich sind auch aus einer Vorlage uebernommene, noch nicht angefragte Planungen
+// (GEPLANT). Sie zaehlen bei der Fristueberwachung als offen (BR04/NA01).
+export const UNVERBINDLICH = ["GEPLANT", "ANGEFRAGT", "ZUGESAGT"] as const;
 export const VERBINDLICH = ["BESTAETIGT", "DURCHGEFUEHRT", "BEZAHLT"] as const;
 
 export type CutoffStatus =

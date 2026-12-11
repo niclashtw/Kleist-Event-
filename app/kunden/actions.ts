@@ -75,6 +75,13 @@ export async function deleteKunde(formData: FormData): Promise<void> {
     redirect(`/kunden/${id}?fehler=veranstaltungen`);
   }
 
+  // F-011: Kundenbezogene Vorlagen schuetzen den Kunden vor versehentlichem Loeschen. Eine
+  // kundenbezogene Vorlage darf dadurch nie unbemerkt zu einer allgemeinen Vorlage werden.
+  const anzahlVorlagen = await prisma.veranstaltungVorlage.count({ where: { kundeId: id } });
+  if (anzahlVorlagen > 0) {
+    redirect(`/kunden/${id}?fehler=vorlagen`);
+  }
+
   try {
     await prisma.kunde.delete({ where: { id } });
   } catch {

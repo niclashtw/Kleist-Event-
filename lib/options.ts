@@ -58,6 +58,7 @@ export const GEWERKE_START = [
 
 // Buchungsstatus laut SPEC.md. In F-002 sind nur die unverbindlichen Status erlaubt.
 export const BUCHUNGSSTATUS: Option[] = [
+  { value: "GEPLANT", label: "Geplant – noch nicht angefragt", tone: "neutral" },
   { value: "ANGEFRAGT", label: "Angefragt", tone: "neutral" },
   { value: "ZUGESAGT", label: "Zugesagt", tone: "info" },
   { value: "BESTAETIGT", label: "Bestätigt", tone: "success" },
@@ -65,9 +66,11 @@ export const BUCHUNGSSTATUS: Option[] = [
   { value: "BEZAHLT", label: "Bezahlt", tone: "success" },
 ];
 
-// Unverbindliche Status: Anfragen und Zusagen. Eine Zusage ist ausdruecklich keine
-// verbindliche Buchung. Verbindliche Buchungen folgen mit F-003 (BR01).
-export const UNVERBINDLICHE_BUCHUNGSSTATUS = ["ANGEFRAGT", "ZUGESAGT"] as const;
+// Unverbindliche Status: geplante (noch nicht angefragte) Positionen, Anfragen und Zusagen.
+// "GEPLANT" entsteht ausschliesslich durch die Uebernahme aus einer Veranstaltungsvorlage und
+// belegt ausdruecklich KEINE Kontaktaufnahme. Eine Zusage ist ebenfalls keine verbindliche
+// Buchung. Verbindliche Buchungen folgen mit F-003 (BR01).
+export const UNVERBINDLICHE_BUCHUNGSSTATUS = ["GEPLANT", "ANGEFRAGT", "ZUGESAGT"] as const;
 export const VERBINDLICHE_BUCHUNGSSTATUS = ["BESTAETIGT", "DURCHGEFUEHRT", "BEZAHLT"] as const;
 
 export function istUnverbindlich(status: string | null | undefined): boolean {
@@ -84,6 +87,9 @@ export function unverbindlicheBuchungsstatus(): Option[] {
 // Rueckstufung oder Absage/Storno ist weiterhin nicht vorgesehen (folgt mit F-010).
 // Unveraenderte Status sind immer erlaubt (Bearbeiten von Leistung/geplanten Kosten).
 export const BUCHUNGSSTATUS_WECHSEL: Record<string, string[]> = {
+  // "GEPLANT" ist ein reiner Ausgangsstatus aus einer Vorlage. Eine Weiterentwicklung zu
+  // "Angefragt" oder "Zugesagt" setzt eine tatsaechliche Kontaktaufnahme bzw. Zusage voraus.
+  GEPLANT: ["GEPLANT", "ANGEFRAGT", "ZUGESAGT"],
   ANGEFRAGT: ["ANGEFRAGT", "ZUGESAGT", "BESTAETIGT"],
   ZUGESAGT: ["ANGEFRAGT", "ZUGESAGT", "BESTAETIGT"],
   BESTAETIGT: ["BESTAETIGT", "DURCHGEFUEHRT"],
