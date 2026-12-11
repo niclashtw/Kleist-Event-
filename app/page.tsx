@@ -83,6 +83,7 @@ export default async function UebersichtPage({
             geaendertAm: true,
             dienstleister: { select: { firma: true } },
             vertraege: { select: { nachtraege: { select: { aenderungCent: true, status: true } } } },
+            stornoBuchungen: { select: { bearbeitungsstatus: true } },
           },
         },
         anzahlungen: { select: { betragCent: true, eingangAm: true } },

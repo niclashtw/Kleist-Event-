@@ -204,38 +204,37 @@ export function BuchungForm({
             </select>
           </Field>
 
-          {vertraege.length > 0 ? (
-            <Field
-              label="Unterzeichneter Vertrag als Grundlage"
-              htmlFor="bestaetigenderVertragId"
-              required
-              error={state.errors.bestaetigenderVertragId}
-              className="sm:col-span-2"
-              hint="Für diese Buchung sind Verträge hinterlegt. Wählen Sie den beidseitig unterzeichneten Vertrag mit hinterlegter Unterlage."
+          <Field
+            label="Unterzeichneter Vertrag als Grundlage"
+            htmlFor="bestaetigenderVertragId"
+            required
+            error={state.errors.bestaetigenderVertragId}
+            className="sm:col-span-2"
+            hint="Pflicht: der beidseitig unterzeichnete Vertrag mit hinterlegter Unterlage dieser Buchung."
+          >
+            <select
+              id="bestaetigenderVertragId"
+              name="bestaetigenderVertragId"
+              className="select"
+              defaultValue={values.bestaetigenderVertragId ?? ""}
             >
-              <select
-                id="bestaetigenderVertragId"
-                name="bestaetigenderVertragId"
-                className="select"
-                defaultValue={values.bestaetigenderVertragId ?? ""}
-              >
-                <option value="">Bitte wählen…</option>
-                {unterzeichneteVertraege.map((vertrag) => (
-                  <option key={vertrag.id} value={vertrag.id}>
-                    {vertrag.bezeichnung}
-                  </option>
-                ))}
-              </select>
-              {unterzeichneteVertraege.length === 0 ? (
-                <p className="mt-2 text-xs text-warn-ink">
-                  Es ist noch kein unterzeichneter Vertrag mit Unterlage hinterlegt.{" "}
-                  <a href={`/vertraege/neu?buchungId=${buchungId ?? ""}`} className="font-medium underline">
-                    Vertrag hinterlegen
-                  </a>
-                </p>
-              ) : null}
-            </Field>
-          ) : null}
+              <option value="">Bitte wählen…</option>
+              {unterzeichneteVertraege.map((vertrag) => (
+                <option key={vertrag.id} value={vertrag.id}>
+                  {vertrag.bezeichnung}
+                </option>
+              ))}
+            </select>
+            {unterzeichneteVertraege.length === 0 ? (
+              <p className="mt-2 text-xs text-warn-ink">
+                Es ist noch kein unterzeichneter Vertrag mit Unterlage hinterlegt. Eine verbindliche Bestätigung ist
+                erst mit unterzeichneter Vertragsgrundlage möglich.{" "}
+                <a href={`/vertraege/neu?buchungId=${buchungId ?? ""}`} className="font-medium underline">
+                  Vertrag hinterlegen
+                </a>
+              </p>
+            ) : null}
+          </Field>
 
           {budget ? (
             <div className="rounded-lg border border-line bg-surface/70 p-4 sm:col-span-2">

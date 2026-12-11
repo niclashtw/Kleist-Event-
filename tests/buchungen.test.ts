@@ -18,6 +18,7 @@ import { createDienstleister, deleteDienstleister, updateDienstleister } from "@
 import { createBuchung, deleteBuchung, updateBuchung } from "@/app/buchungen/actions";
 import { deleteVeranstaltung } from "@/app/veranstaltungen/actions";
 import { emptyFormState } from "@/lib/forms";
+import { leereDatenbank } from "./db-utils";
 
 function formData(fields: Record<string, string | string[]>): FormData {
   const data = new FormData();
@@ -26,18 +27,6 @@ function formData(fields: Record<string, string | string[]>): FormData {
     else data.set(key, value);
   }
   return data;
-}
-
-async function leereDatenbank() {
-  await prisma.risikoakzeptanz.deleteMany();
-  await prisma.buchungStatusEreignis.deleteMany();
-  await prisma.buchung.deleteMany();
-  await prisma.aufgabe.deleteMany();
-  await prisma.termin.deleteMany();
-  await prisma.veranstaltung.deleteMany();
-  await prisma.kunde.deleteMany();
-  await prisma.dienstleister.deleteMany();
-  await prisma.gewerk.deleteMany();
 }
 
 async function veranstaltungAnlegen(bezeichnung = "Sommerfest") {

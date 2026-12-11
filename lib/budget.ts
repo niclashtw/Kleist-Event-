@@ -34,6 +34,11 @@ export type BuchungKosten = {
   // Verbindliche und unverbindliche Nachträge der Verträge dieser Buchung (F-008).
   // Fehlt das Feld, verhalten sich die Berechnungen wie bisher.
   nachtraege?: NachtragKosten[];
+  // B-5 (FINAL-QA-01): true, wenn die Buchung in einem Stornierungsvorgang tatsächlich als
+  // storniert geklärt wurde (STORNIERUNG_GEPRUEFT). Eine tatsächlich stornierte Vereinbarung
+  // zählt nicht mehr als aktive Kosten; bei einer erneuten Vereinbarung entsteht keine
+  // Doppelzählung. Der historische Datensatz bleibt unverändert erhalten.
+  stornoGeklaert?: boolean;
 };
 
 export type BudgetStatus = "KEIN_BUDGET" | "GRUEN" | "WARNUNG" | "UEBERSCHRITTEN";
@@ -90,6 +95,7 @@ export function zuBuchungKosten(buchung: {
   geplantCent: number | null;
   bestaetigtCent: number | null;
   vertraege?: Array<{ nachtraege: NachtragKosten[] }>;
+  stornoBuchungen?: Array<{ bearbeitungsstatus: string }>;
 }): BuchungKosten {
   return {
     id: buchung.id,
@@ -97,6 +103,9 @@ export function zuBuchungKosten(buchung: {
     geplantCent: buchung.geplantCent,
     bestaetigtCent: buchung.bestaetigtCent,
     nachtraege: (buchung.vertraege ?? []).flatMap((vertrag) => vertrag.nachtraege),
+    stornoGeklaert: (buchung.stornoBuchungen ?? []).some(
+      (storno) => storno.bearbeitungsstatus === "STORNIERUNG_GEPRUEFT",
+    ),
   };
 }
 
@@ -105,21 +114,23 @@ export function berechneBudget(
   budgetCent: number | null | undefined,
   buchungen: BuchungKosten[],
 ): BudgetUebersicht {
+  // Tatsächlich stornierte Buchungen (B-5) zählen nicht mehr als aktive Kosten.
+  const aktive = buchungen.filter((buchung) => !buchung.stornoGeklaert);
   const geplantCent = summe(
-    buchungen.filter((buchung) => istStatusIn(buchung.status, UNVERBINDLICHE_KOSTEN_STATUS)),
+    aktive.filter((buchung) => istStatusIn(buchung.status, UNVERBINDLICHE_KOSTEN_STATUS)),
     (buchung) => buchung.geplantCent,
   );
   const verbindlichCent = summe(
-    buchungen.filter((buchung) => istStatusIn(buchung.status, VERBINDLICHE_KOSTEN_STATUS)),
+    aktive.filter((buchung) => istStatusIn(buchung.status, VERBINDLICHE_KOSTEN_STATUS)),
     (buchung) => effektiveBuchungskostenCent(buchung.bestaetigtCent, buchung.nachtraege),
   );
   const bezahltCent = summe(
-    buchungen.filter((buchung) => istStatusIn(buchung.status, BEZAHLTE_KOSTEN_STATUS)),
+    aktive.filter((buchung) => istStatusIn(buchung.status, BEZAHLTE_KOSTEN_STATUS)),
     (buchung) => buchung.bestaetigtCent,
   );
   // Unverbindliche Nachträge erscheinen ausschliesslich in der Prognose.
   const prognoseNachtraegeCent = summe(
-    buchungen.filter((buchung) => istStatusIn(buchung.status, VERBINDLICHE_KOSTEN_STATUS)),
+    aktive.filter((buchung) => istStatusIn(buchung.status, VERBINDLICHE_KOSTEN_STATUS)),
     (buchung) => summeUnverbindlicheNachtraegeCent(buchung.nachtraege),
   );
   const prognoseCent = geplantCent + verbindlichCent + prognoseNachtraegeCent;
@@ -197,6 +208,8 @@ const BUCHUNG_KOSTEN_SELECT = {
   bestaetigtCent: true,
   // Nachträge werden über die Verträge der Buchung geladen (F-008).
   vertraege: { select: { nachtraege: { select: { aenderungCent: true, status: true } } } },
+  // B-5: tatsächlich stornierte Buchungen zählen nicht mehr als aktive Kosten.
+  stornoBuchungen: { select: { bearbeitungsstatus: true } },
 } as const;
 
 /**
@@ -225,6 +238,9 @@ export async function ladeBudgetuebersicht(
     geplantCent: buchung.geplantCent,
     bestaetigtCent: buchung.bestaetigtCent,
     nachtraege: buchung.vertraege.flatMap((vertrag) => vertrag.nachtraege),
+    stornoGeklaert: buchung.stornoBuchungen.some(
+      (storno) => storno.bearbeitungsstatus === "STORNIERUNG_GEPRUEFT",
+    ),
   }));
 
   return berechneBudget(veranstaltung?.budgetCent ?? null, buchungen);

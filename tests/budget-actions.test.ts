@@ -18,26 +18,12 @@ import { createAnzahlung } from "@/app/anzahlungen/actions";
 import { updateBuchung } from "@/app/buchungen/actions";
 import { emptyFormState } from "@/lib/forms";
 import { ladeBudgetuebersicht } from "@/lib/budget";
+import { erstelleUnterzeichnetenVertrag, leereDatenbank } from "./db-utils";
 
 function formData(fields: Record<string, string>): FormData {
   const data = new FormData();
   for (const [key, value] of Object.entries(fields)) data.set(key, value);
   return data;
-}
-
-async function leereDatenbank() {
-  await prisma.risikoakzeptanz.deleteMany();
-  await prisma.budgetFreigabe.deleteMany();
-  await prisma.anzahlungEreignis.deleteMany();
-  await prisma.anzahlung.deleteMany();
-  await prisma.buchungStatusEreignis.deleteMany();
-  await prisma.buchung.deleteMany();
-  await prisma.aufgabe.deleteMany();
-  await prisma.termin.deleteMany();
-  await prisma.veranstaltung.deleteMany();
-  await prisma.kunde.deleteMany();
-  await prisma.dienstleister.deleteMany();
-  await prisma.gewerk.deleteMany();
 }
 
 async function setup({ budgetCent, anzahlungCent }: { budgetCent: number; anzahlungCent: number }) {
@@ -69,12 +55,16 @@ async function buchungAnlegen(veranstaltungId: string, dienstleisterId: string, 
   });
 }
 
-function bestaetigen(
+async function bestaetigen(
+  buchung: { id: string },
   veranstaltungId: string,
   dienstleisterId: string,
   bestaetigt: string,
   extra: Record<string, string> = {},
 ) {
+  // B-6: Fuer eine neue verbindliche Bestaetigung ist ein unterzeichneter Vertrag mit
+  // Unterlage erforderlich; dieser wird je Buchung angelegt und mitgegeben.
+  const vertrag = await erstelleUnterzeichnetenVertrag(buchung.id);
   return formData({
     leistung: "Buffet",
     dienstleisterId,
@@ -83,6 +73,7 @@ function bestaetigen(
     status: "BESTAETIGT",
     bestaetigt,
     bestaetigungsgrundlage: "VERTRAG_UNTERSCHRIEBEN",
+    bestaetigenderVertragId: vertrag.id,
     ...extra,
   });
 }
@@ -105,7 +96,7 @@ describe("Budgetfreigabe bei verbindlicher Bestaetigung (BR03)", () => {
     const buchung = await buchungAnlegen(veranstaltung.id, dienstleister.id);
 
     await expect(
-      updateBuchung(buchung.id, emptyFormState, bestaetigen(veranstaltung.id, dienstleister.id, "4000,00")),
+      updateBuchung(buchung.id, emptyFormState, await bestaetigen(buchung, veranstaltung.id, dienstleister.id, "4000,00")),
     ).rejects.toThrow(/redirect:/);
 
     const gelesen = await prisma.buchung.findUniqueOrThrow({ where: { id: buchung.id } });
@@ -119,7 +110,7 @@ describe("Budgetfreigabe bei verbindlicher Bestaetigung (BR03)", () => {
     const buchung = await buchungAnlegen(veranstaltung.id, dienstleister.id);
 
     await expect(
-      updateBuchung(buchung.id, emptyFormState, bestaetigen(veranstaltung.id, dienstleister.id, "10000,00")),
+      updateBuchung(buchung.id, emptyFormState, await bestaetigen(buchung, veranstaltung.id, dienstleister.id, "10000,00")),
     ).rejects.toThrow(/redirect:/);
 
     expect((await prisma.buchung.findUniqueOrThrow({ where: { id: buchung.id } })).status).toBe("BESTAETIGT");
@@ -133,7 +124,7 @@ describe("Budgetfreigabe bei verbindlicher Bestaetigung (BR03)", () => {
     const result = await updateBuchung(
       buchung.id,
       emptyFormState,
-      bestaetigen(veranstaltung.id, dienstleister.id, "11000,00"),
+      await bestaetigen(buchung, veranstaltung.id, dienstleister.id, "11000,00"),
     );
 
     expect(result.errors.freigabe).toBeDefined();
@@ -149,7 +140,7 @@ describe("Budgetfreigabe bei verbindlicher Bestaetigung (BR03)", () => {
       updateBuchung(
         buchung.id,
         emptyFormState,
-        bestaetigen(veranstaltung.id, dienstleister.id, "11000,00", {
+        await bestaetigen(buchung, veranstaltung.id, dienstleister.id, "11000,00", {
           freigabe: "on",
           freigabeBegruendung: "Kurzfristige Zusatzleistung",
         }),
@@ -174,7 +165,7 @@ describe("Budgetfreigabe bei verbindlicher Bestaetigung (BR03)", () => {
       updateBuchung(
         buchung.id,
         emptyFormState,
-        bestaetigen(veranstaltung.id, dienstleister.id, "4000,00", { freigabe: "on" }),
+        await bestaetigen(buchung, veranstaltung.id, dienstleister.id, "4000,00", { freigabe: "on" }),
       ),
     ).rejects.toThrow(/redirect:/);
 
@@ -190,7 +181,7 @@ describe("Budgetfreigabe bei verbindlicher Bestaetigung (BR03)", () => {
       updateBuchung(
         a.id,
         emptyFormState,
-        bestaetigen(veranstaltung.id, dienstleister.id, "11000,00", { freigabe: "on" }),
+        await bestaetigen(a, veranstaltung.id, dienstleister.id, "11000,00", { freigabe: "on" }),
       ),
     ).rejects.toThrow(/redirect:/);
     expect(await prisma.budgetFreigabe.count()).toBe(1);
@@ -199,7 +190,7 @@ describe("Budgetfreigabe bei verbindlicher Bestaetigung (BR03)", () => {
     const ohne = await updateBuchung(
       b.id,
       emptyFormState,
-      bestaetigen(veranstaltung.id, dienstleister.id, "2000,00"),
+      await bestaetigen(b, veranstaltung.id, dienstleister.id, "2000,00"),
     );
     expect(ohne.errors.freigabe).toBeDefined();
     expect(await prisma.budgetFreigabe.count()).toBe(1);
@@ -209,7 +200,7 @@ describe("Budgetfreigabe bei verbindlicher Bestaetigung (BR03)", () => {
       updateBuchung(
         b.id,
         emptyFormState,
-        bestaetigen(veranstaltung.id, dienstleister.id, "2000,00", { freigabe: "on" }),
+        await bestaetigen(b, veranstaltung.id, dienstleister.id, "2000,00", { freigabe: "on" }),
       ),
     ).rejects.toThrow(/redirect:/);
 
@@ -227,7 +218,7 @@ describe("Budgetfreigabe bei verbindlicher Bestaetigung (BR03)", () => {
     const result = await updateBuchung(
       buchung.id,
       emptyFormState,
-      bestaetigen(veranstaltung.id, dienstleister.id, "4000,00", { freigabe: "on" }),
+      await bestaetigen(buchung, veranstaltung.id, dienstleister.id, "4000,00", { freigabe: "on" }),
     );
     expect(result.errors.status).toBeDefined();
     expect((await prisma.buchung.findUniqueOrThrow({ where: { id: buchung.id } })).status).toBe("ANGEFRAGT");
@@ -240,7 +231,7 @@ describe("Budgetfreigabe bei verbindlicher Bestaetigung (BR03)", () => {
     const result = await updateBuchung(
       buchung.id,
       emptyFormState,
-      bestaetigen(veranstaltung.id, dienstleister.id, "4000,00", { bestaetigungsgrundlage: "" }),
+      await bestaetigen(buchung, veranstaltung.id, dienstleister.id, "4000,00", { bestaetigungsgrundlage: "" }),
     );
     expect(result.errors.bestaetigungsgrundlage).toBeDefined();
   });
@@ -254,7 +245,7 @@ describe("Statuswechsel ohne erneute Budgetfreigabe", () => {
     const buchung = await buchungAnlegen(veranstaltung.id, dienstleister.id);
 
     await expect(
-      updateBuchung(buchung.id, emptyFormState, bestaetigen(veranstaltung.id, dienstleister.id, "4000,00")),
+      updateBuchung(buchung.id, emptyFormState, await bestaetigen(buchung, veranstaltung.id, dienstleister.id, "4000,00")),
     ).rejects.toThrow(/redirect:/);
     await expect(
       updateBuchung(buchung.id, emptyFormState, statusWechsel(veranstaltung.id, dienstleister.id, "DURCHGEFUEHRT")),
@@ -281,7 +272,7 @@ describe("Statuswechsel ohne erneute Budgetfreigabe", () => {
       updateBuchung(
         buchung.id,
         emptyFormState,
-        bestaetigen(veranstaltung.id, dienstleister.id, "11000,00", { freigabe: "on" }),
+        await bestaetigen(buchung, veranstaltung.id, dienstleister.id, "11000,00", { freigabe: "on" }),
       ),
     ).rejects.toThrow(/redirect:/);
     expect(await prisma.budgetFreigabe.count()).toBe(1);
@@ -308,7 +299,7 @@ describe("Nachtraegliche Budgetsenkung", () => {
     const buchung = await buchungAnlegen(veranstaltung.id, dienstleister.id);
 
     await expect(
-      updateBuchung(buchung.id, emptyFormState, bestaetigen(veranstaltung.id, dienstleister.id, "9000,00")),
+      updateBuchung(buchung.id, emptyFormState, await bestaetigen(buchung, veranstaltung.id, dienstleister.id, "9000,00")),
     ).rejects.toThrow(/redirect:/);
 
     // Budget nachtraeglich senken (simuliert eine Aenderung der Veranstaltung).
@@ -329,7 +320,7 @@ describe("Nachtraegliche Budgetsenkung", () => {
     const b = await buchungAnlegen(veranstaltung.id, dienstleister.id);
 
     await expect(
-      updateBuchung(a.id, emptyFormState, bestaetigen(veranstaltung.id, dienstleister.id, "9000,00")),
+      updateBuchung(a.id, emptyFormState, await bestaetigen(a, veranstaltung.id, dienstleister.id, "9000,00")),
     ).rejects.toThrow(/redirect:/);
 
     await prisma.veranstaltung.update({ where: { id: veranstaltung.id }, data: { budgetCent: 500_000 } });
@@ -337,7 +328,7 @@ describe("Nachtraegliche Budgetsenkung", () => {
     const result = await updateBuchung(
       b.id,
       emptyFormState,
-      bestaetigen(veranstaltung.id, dienstleister.id, "1000,00"),
+      await bestaetigen(b, veranstaltung.id, dienstleister.id, "1000,00"),
     );
     expect(result.errors.freigabe).toBeDefined();
   });

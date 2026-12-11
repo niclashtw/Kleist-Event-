@@ -186,7 +186,7 @@ model Anzahlung {
   erstelltAm      DateTime @default(now())
   geaendertAm     DateTime @updatedAt
   veranstaltungId String
-  veranstaltung   Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Cascade)
+  veranstaltung   Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Restrict)
   // Optionale Zuordnung einer bestehenden Anzahlung zu einer Anzahlungsrechnung (F-009).
   // Die Zuordnung erzeugt keine neue Geldbewegung; die Anzahlung bleibt die zentrale Quelle.
   rechnungId      String?
@@ -208,7 +208,7 @@ model AnzahlungEreignis {
   betragNachherCent Int?
   notiz           String?
   zeitpunkt       DateTime @default(now())
-  veranstaltung   Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Cascade)
+  veranstaltung   Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Restrict)
 
   @@index([veranstaltungId])
 }
@@ -241,8 +241,8 @@ model BudgetFreigabe {
   ueberschreitungCent   Int
   begruendung           String?
   zeitpunkt             DateTime @default(now())
-  veranstaltung         Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Cascade)
-  buchung               Buchung      @relation(fields: [buchungId], references: [id], onDelete: Cascade)
+  veranstaltung         Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Restrict)
+  buchung               Buchung      @relation(fields: [buchungId], references: [id], onDelete: Restrict)
   // Optional: bei einer Freigabe, die durch einen verbindlichen Nachtrag ausgeloest wurde,
   // verweist nachtragId auf den konkreten Nachtrag (F-008). Die buchungId bleibt gesetzt.
   nachtragId            String?
@@ -267,8 +267,8 @@ model Risikoakzeptanz {
   cutoffAm          DateTime?
   zurueckgenommenAm DateTime?
   zeitpunkt         DateTime @default(now())
-  veranstaltung     Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Cascade)
-  buchung           Buchung      @relation(fields: [buchungId], references: [id], onDelete: Cascade)
+  veranstaltung     Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Restrict)
+  buchung           Buchung      @relation(fields: [buchungId], references: [id], onDelete: Restrict)
 
   @@index([veranstaltungId])
   @@index([buchungId])
@@ -500,7 +500,7 @@ model VeranstaltungAenderung {
   pruefungStatus  String   @default("OFFEN")
   pruefungAm      DateTime?
   zeitpunkt       DateTime @default(now())
-  veranstaltung   Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Cascade)
+  veranstaltung   Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Restrict)
 
   @@index([veranstaltungId])
   @@index([gruppe])
@@ -518,7 +518,7 @@ model AenderungBuchung {
   notiz              String?
   erstelltAm         DateTime @default(now())
   aktualisiertAm     DateTime @updatedAt
-  buchung            Buchung  @relation(fields: [buchungId], references: [id], onDelete: Cascade)
+  buchung            Buchung  @relation(fields: [buchungId], references: [id], onDelete: Restrict)
 
   @@unique([gruppe, buchungId])
   @@index([gruppe])
@@ -538,7 +538,7 @@ model StornoVorgang {
   grund           String
   aufgehobenAm    DateTime?
   erstelltAm      DateTime @default(now())
-  veranstaltung   Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Cascade)
+  veranstaltung   Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Restrict)
   aufgaben        Aufgabe[]
   buchungen       StornoBuchung[]
   positionen      StornoPosition[]
@@ -565,7 +565,7 @@ model StornoBuchung {
   erstelltAm         DateTime @default(now())
   aktualisiertAm     DateTime @updatedAt
   vorgang            StornoVorgang @relation(fields: [vorgangId], references: [id], onDelete: Cascade)
-  buchung            Buchung  @relation(fields: [buchungId], references: [id], onDelete: Cascade)
+  buchung            Buchung  @relation(fields: [buchungId], references: [id], onDelete: Restrict)
   vertrag            Vertrag? @relation(fields: [vertragId], references: [id], onDelete: SetNull)
 
   @@unique([vorgangId, buchungId])

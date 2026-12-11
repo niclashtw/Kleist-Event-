@@ -1019,3 +1019,185 @@ und keine neu bestätigten Kundenanforderungen.
 
 
 Weitere fachliche und technische Entscheidungen werden während der Entwicklung mit Datum und Begründung ergänzt.
+
+## FINAL-QA-01 – Abschließende Fehlerbehebung und technische Abgabereife (11.12.2026)
+
+Unabhängige Abschlussprüfung (FINAL-QA) mit zwölf freigegebenen Befunden B-1 bis B-12.
+Ziel war die technische Abgabereife, nicht die Entwicklung weiterer Features. F-001 bis F-011
+bleiben unverändert als „fertig“ gekennzeichnet; es wurden keine neuen Features angelegt.
+
+### Festgestellte Probleme
+
+- **B-1/B-3/B-4 (Löschschutz):** Finanzielle und historische Datensätze (Anzahlungen,
+  Rechnungen, Budgetfreigaben, Risikoakzeptanzen, Änderungs- und Stornierungshistorie) waren
+  überwiegend nur serverseitig oder über `onDelete: Cascade` abgesichert. Ein alternativer
+  Löschpfad konnte sie unbeabsichtigt entfernen.
+- **B-2/B-11 (Installation/README):** Ohne `.env` schlug `prisma generate`/`migrate` fehl
+  (`env("DATABASE_URL")` erforderte eine gesetzte Variable). Die Startanleitung war knapp.
+- **B-5 (Wiederaufnahme):** Tatsächlich stornierte Vertragsgrundlagen konnten in der Budgetlogik
+  weiter als aktive Kosten zählen.
+- **B-6 (BR02):** Nach Einführung der Vertragsverwaltung (F-008) genügte beim Bestätigen einer
+  Buchung ein Dropdown-Wert, solange noch kein Vertragsdatensatz existierte (Grandfathering).
+- **B-7/B-9 (Doppelübermittlung/Transaktion):** Anzahlungen wurden ohne Idempotenzschutz und
+  ohne gemeinsame Transaktion von Datensatz und Historieneintrag gespeichert.
+- **B-8 (BR03):** Eine nachträgliche Budgetsenkung unter die bereits verbindlichen Kosten wurde
+  nicht ausdrücklich bestätigt und dokumentiert.
+- **B-10 (Terminart):** Die SPEC nennt für Termine das Attribut „Art“; die Benennung war zu prüfen.
+- **B-12 (Sicherheit/Datenschutz):** Fehlende Authentifizierung und fehlende Produktionsfreigabe
+  waren nicht ausdrücklich dokumentiert; der Dev-Server band an alle Interfaces.
+
+### Vorgenommene Korrekturen
+
+- **Löschschutz (B-1, B-3, B-4):** `onDelete: Cascade` → `Restrict` für `Anzahlung`,
+  `AnzahlungEreignis`, `BudgetFreigabe`, `Risikoakzeptanz`, `VeranstaltungAenderung`,
+  `AenderungBuchung`, `StornoVorgang` und `StornoBuchung` (bezogen auf Veranstaltung/Buchung).
+  Zusätzlich serverseitige Prüfungen in `deleteVeranstaltung` (Anzahlungen/Rechnungen →
+  `?fehler=finanzen`) und `deleteBuchung` (Rechnungen/Budgetfreigaben/Risikoakzeptanzen →
+  `?fehler=finanzen`) mit verständlicher Fehlermeldung. Keine automatische Löschung, Umbuchung
+  oder Rückzahlung.
+- **Installation/README (B-2, B-11):** `prisma.config.ts` nutzt den lokalen Entwicklungs-Fallback
+  `process.env.DATABASE_URL ?? "file:./prisma/dev.db"` (keine Zugangsdaten). Neue, vollständige
+  `README.md` auf Deutsch (Kundenproblem, Ziel, Funktionen, Stack, Node-/npm-Versionen,
+  Installation, `.env`, Migrationen, Prisma-Generierung, Start, Adresse, Tests, Playwright,
+  Produktions-Build, Dokumentationsverweise, Einschränkungen, Hinweis auf fiktive Daten und
+  fehlende Authentifizierung).
+- **Wiederaufnahme (B-5):** Tatsächlich stornierte Buchungen (`StornoBuchung` mit
+  `bearbeitungsstatus = STORNIERUNG_GEPRUEFT`) werden in `lib/budget.ts` nicht mehr als aktive
+  Kosten gezählt (Feld `stornoGeklaert`). Die historische Stornierung bleibt erhalten; eine neue
+  verbindliche Vereinbarung ist nur mit einer eigenen, neuen Vertragsgrundlage möglich.
+- **BR02 (B-6):** Für jede neue verbindliche Bestätigung ist ein zur Buchung gehörender,
+  beidseitig unterzeichneter Vertrag mit Unterlage zwingend (`pruefeBestaetigendenVertrag`).
+  Bereits historisch bestätigte Buchungen ohne Vertragsdatensatz bleiben unverändert (kein
+  Statuswechsel → keine rückwirkende Prüfung, keine erfundenen Vertragsdaten).
+- **Doppelübermittlung/Transaktion (B-7, B-9):** `createAnzahlung` verbraucht ein Formular-Token
+  (`lib/idempotenz.ts`); Erfassen, Korrigieren und Löschen von Anzahlungen laufen in
+  `prisma.$transaction`, sodass Datensatz und Historieneintrag gemeinsam gespeichert oder
+  gemeinsam verworfen werden.
+- **Budgetsenkung (B-8):** `updateVeranstaltung` verlangt eine ausdrückliche Bestätigung, wenn das
+  neue Budget unter die bestehenden verbindlichen Kosten fällt, und dokumentiert die Freigabe im
+  vorhandenen Änderungsverlauf (`VeranstaltungAenderung.grund`). Die Oberfläche zeigt vorher
+  bisheriges/neues Budget, verbindliche Kosten und die resultierende Überschreitung.
+- **Terminart (B-10):** Das bestehende Feld `Termin.bezeichnung` bildet das SPEC-Attribut „Art“
+  fachlich ab (z. B. „Location-Begehung“, „Briefing“). Keine zusätzliche Spalte; die Feldbezeichnung
+  lautet nun „Art / Bezeichnung“.
+- **Sicherheit/Datenschutz (B-12):** `dev` und `start` binden an `127.0.0.1`. Die fehlende
+  Authentifizierung, die fehlende Produktionsfreigabe und die Pflicht zu ausschließlich fiktiven
+  Daten sind in `README.md` und diesem Abschnitt ausdrücklich dokumentiert.
+
+### Technische Entscheidungen
+
+- Der Löschschutz wird **zusätzlich** auf Datenbankebene erzwungen (nicht nur in der UI oder in
+  Server Actions). Bestehende legitime Löschpfade (z. B. Entwurfsverträge, Buchungen ohne
+  finanzielle/historische Bezüge) bleiben möglich.
+- Für die Budgetsenkung wird bewusst der vorhandene Änderungsverlauf genutzt statt eines
+  parallelen Freigabesystems.
+- Idempotenz bleibt prozesslokal (In-Memory-Token, `lib/idempotenz.ts`); sie ist ausdrücklich nur
+  ein Schutz gegen versehentliche Doppelübermittlung, nicht gegen zwei bewusst erfasste identische
+  Zahlungen. Eine dauerhaft gespeicherte Idempotenzlösung wurde als unverhältnismäßig für den
+  Hochschulprototyp bewertet.
+- Die strenge Vertragsprüfung für neue Bestätigungen (B-6) ist eine bereits in F-008 gewählte
+  technische Umsetzung und **keine neu bestätigte Kundenanforderung**. Ob eine schriftliche
+  Bestätigung bei der Erstbuchung genügt, bleibt offene Kundenfrage.
+
+### Neue Migration
+
+- `20261211130747_final_qa_loeschschutz` – datenerhaltende RedefineTables-Migration, die die
+  genannten Fremdschlüssel auf `ON DELETE RESTRICT` umstellt. Isoliert mit Bestandsdaten geprüft:
+  alle Zeilen erhalten, `PRAGMA foreign_key_check` ohne Verletzungen.
+
+### Regressionstests
+
+- Neue Datei `tests/final-qa-01.test.ts` (22 Tests) deckt B-1, B-3, B-4, B-5, B-6, B-7, B-8 und
+  B-9 verhaltensbasiert ab (u. a. Löschschutz mit erhaltener Historie, DB-Restrict, stornierte
+  Vertragsgrundlage, fehlender/falscher/ungültiger/gültiger Vertrag, Doppel-Token, Budgetsenkung
+  mit/ohne Bestätigung, Rollback einer Anzahlung über einen Test-Trigger).
+- Die vorhandenen Bestätigungstests (`tests/buchung-bestaetigung.test.ts`, `tests/budget-actions.test.ts`,
+  `tests/anzahlung-actions.test.ts`, `tests/dienstleister-ersetzen.test.ts`) legen nun vor der
+  Bestätigung eine gültige Vertragsgrundlage an (fachlich korrekt nach B-6, keine Abschwächung).
+- Gemeinsamer Testhelfer `tests/db-utils.ts` mit FK-konformer Aufräumreihenfolge entfernt
+  Reihenfolgeabhängigkeiten zwischen Testdateien (die neuen `Restrict`-Regeln machen diese sonst
+  sichtbar).
+- E2E: `e2e/helpers.ts` und Anpassungen in `e2e/f-003`, `f-004`, `f-005`, `f-008`.
+
+### Ergebnis der Neuinstallation
+
+Isolierte Neuinstallation (ohne `.env`, `node_modules`, generierten Prisma-Client und Datenbank)
+verifiziert: `npm install` (Lockfile, ohne `.env`), `npm run db:migrate`, `npm run db:init`,
+`npm run db:seed`, `npm run build:webpack` und `npm run start` erfolgreich. Alle zentralen Seiten
+(Übersicht, Veranstaltungen, Kunden, Dienstleister, Aufgaben, Termine, Verträge, Rechnungen,
+Anlegeformulare) antworten mit HTTP 200; der Server bindet nur an `127.0.0.1`.
+
+### Verbleibende Einschränkungen
+
+- Keine Authentifizierung, keine Rollen/Rechte, keine produktive Mehrbenutzerfähigkeit.
+- Keine Freigabe für öffentlich erreichbaren Betrieb.
+- Idempotenzschutz nur prozesslokal (kein Mehrbenutzer-/Neustart-sicherer Schutz).
+- Nur fiktive Daten zulässig.
+- Offene Kundenfragen bleiben offen (siehe unten).
+
+### Offene Kundenfragen (unverändert)
+
+Tatsächlicher Zahlungstermin der Restzahlung; zusätzliche Budgetwarnschwellen; schriftliche
+Bestätigung bei Erstbuchungen; Teil- und Sammelrechnungen; Netto-/Brutto-Behandlung; Stornogebühren
+und Rückerstattungen im Budget; Berechtigungen des Ehemanns; Datenschutz sensibler Kundennotizen;
+Bestätigung des Status `GEPLANT`; weitere nicht abschließend bestätigte Kardinalitäten.
+
+## FINAL-RELEASE – Endgültige technische Abnahme (11.12.2026)
+
+Abschluss der technischen Abnahme und Sicherung. F-001 bis F-011 bleiben als „fertig“
+dokumentiert; es wurden keine neuen Features angelegt und keine Architektur- oder
+Designänderung vorgenommen. `SPEC.md` und `AGENTS.md` blieben unverändert.
+
+### Letzte Korrektur: sporadischer Testfehler (nachtraege-actions)
+
+- **Beobachtung:** In einem von 30 Läufen schlug `tests/nachtraege-actions.test.ts` einmalig fehl
+  (erwartet 530000, tatsächlich 550000). Reproduzierbar mit ca. 3 % Wahrscheinlichkeit (1/30).
+- **Ursache (nachgewiesen):** `Nachtrag.erstelltAm` nutzt `DEFAULT CURRENT_TIMESTAMP` mit
+  Sekundenauflösung. Der Testhelfer `nachtragAnlegen` bestimmte den neuen Datensatz über
+  `orderBy: { erstelltAm: "desc" }`. Mehrere in derselben Sekunde angelegte Nachträge lieferten
+  dadurch nichtdeterministisch den falschen Datensatz (der bereits verbindliche Plus-Nachtrag statt
+  des Minus-Nachtrags), sodass der Minus-Nachtrag nicht in die Summe einging (550000 statt 530000).
+- **Korrektur (minimal, testseitig):** Der Helfer bestimmt den neu angelegten Nachtrag nun über die
+  Differenz der IDs vor/nach dem Anlegen. Keine fachliche Assertion wurde abgeschwächt; die
+  Produktionslogik war nicht betroffen. Nach der Korrektur: 0/40 Läufe fehlerhaft.
+
+### Fachliche Abschlusskontrolle (FINAL-QA-01)
+
+- Löschschutz (Anzahlungen, Rechnungen, historische Vorgänge) serverseitig und per `onDelete: Restrict`.
+- BR02-Vertragsnachweis für neue verbindliche Bestätigungen aktiv; historische Bestände unverändert.
+- Budgetsenkung unter verbindliche Kosten nur mit ausdrücklicher, dokumentierter Bestätigung.
+- Anzahlungen transaktional (Datensatz + Historie gemeinsam); Doppelübermittlungsschutz aktiv.
+- **B-5 Wiederaufnahme:** Aus den aktiven verbindlichen Kosten ausgeschlossen werden ausschließlich
+  Buchungen, deren Stornierung tatsächlich geklärt ist (`StornoBuchung.bearbeitungsstatus =
+  STORNIERUNG_GEPRUEFT`). Zwischenstände wie `PRUEFUNG_AUSSTEHEND` oder `RUECKMELDUNG_AUSSTEHEND`
+  führen nicht zum Ausschluss. Eine stornierte Vertragsgrundlage wird nicht wiederverwendet; neue
+  verbindliche Vereinbarungen erfordern eine neue Buchung mit eigener Vertragsgrundlage. Rechnungen,
+  Zahlungen und Stornoinformationen bleiben erhalten.
+
+### Nutzerabnahme (Stand)
+
+Die Anwendung wurde vom Nutzer visuell überprüft und der Gesamteindruck positiv bestätigt.
+Eine vollständige manuelle Funktionsprüfung sämtlicher Funktionen wurde **nicht** durchgeführt und
+wird hier nicht behauptet. Die funktionale Absicherung stützt sich auf die automatisierte
+Test-Suite (siehe unten).
+
+### Abschließende Testergebnisse
+
+- TypeScript-Check (`npx tsc --noEmit`): erfolgreich.
+- Vitest: 488 Tests in 44 Dateien bestanden.
+- Playwright: 31 Tests bestanden.
+- Zeitzonentests (F-010, F-011, Rechnungen, Format): 25 Tests je unter `TZ=UTC` und
+  `TZ=Europe/Berlin` bestanden.
+- Webpack-Produktions-Build (`npm run build:webpack`): erfolgreich.
+- Isolierte Migration mit Bestandsdaten: alle Zeilen erhalten, `PRAGMA foreign_key_check` sauber.
+- Reproduzierbare Neuinstallation gemäß `README.md` erfolgreich; Server bindet nur an `127.0.0.1`.
+
+### Verbleibende technische Einschränkungen
+
+- Idempotenzschutz nur prozesslokal (kein Neustart-/Mehrbenutzer-sicherer Schutz); bewusste
+  Einschränkung des Prototyps.
+- Keine Authentifizierung, keine Rollen/Rechte, keine produktive Mehrbenutzerfähigkeit; keine
+  Freigabe für öffentlich erreichbaren Betrieb. Nur fiktive Daten zulässig.
+- `npm run db:seed` ist destruktiv (ersetzt Veranstaltungen/Kunden/Dienstleister/Buchungen durch
+  Beispieldaten); in `README.md` ausdrücklich gekennzeichnet.
+- Formale Moodle-Abgabeanforderungen sind gesondert zu prüfen und hier nicht bewertet.

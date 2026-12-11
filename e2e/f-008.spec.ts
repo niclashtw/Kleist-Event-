@@ -175,8 +175,11 @@ test("F-008 Zentrale Übersicht, Suche, Filter und Persistenz", async ({ page })
   await expect(page.getByRole("heading", { name: "Verträge" })).toBeVisible();
   await page.getByLabel("Suche").fill("F8 Catering-Vertrag");
   await page.getByRole("button", { name: "Filter anwenden" }).click();
-  await expect(page.getByRole("link", { name: /F8 Catering-Vertrag/ })).toBeVisible();
-  await expect(page.getByTestId("vertraege-unterzeichnet")).toContainText("1");
+  const eintrag = page.getByRole("link", { name: /F8 Catering-Vertrag/ });
+  await expect(eintrag).toBeVisible();
+  // Der gefilterte Vertrag ist als unterzeichnet gekennzeichnet. Die Kennzahlen oben sind global
+  // ueber alle Vertraege; in der geteilten e2e-Datenbank ist ihre absolute Zahl nicht fix.
+  await expect(eintrag.getByText("Unterzeichnet")).toBeVisible();
 
   // Persistenz nach Neuladen.
   await page.reload();

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { vertragHinterlegen } from "./helpers";
 
 async function detailTab(page: Page, name: string) {
   await page.getByTestId("detail-tabs").getByRole("link", { name }).click();
@@ -32,9 +33,15 @@ async function anfrageErfassen(page: Page, dienstleister: string, leistung: stri
 
 async function bestaetigen(page: Page, dienstleister: string, betrag: string) {
   await page.getByRole("link", { name: `Buchung für ${dienstleister} bearbeiten` }).click();
+  await vertragHinterlegen(page, `Vertrag ${dienstleister}`);
+  await page.goto("/veranstaltungen");
+  await page.getByRole("link", { name: "F5 Gala" }).click();
+  await detailTab(page, "Buchungen");
+  await page.getByRole("link", { name: `Buchung für ${dienstleister} bearbeiten` }).click();
   await page.getByLabel("Status").selectOption({ label: "Bestätigt" });
   await page.getByLabel("Bestätigte Kosten").fill(betrag);
   await page.getByLabel("Bestätigungsgrundlage").selectOption({ label: "Beidseitig unterschriebener Vertrag" });
+  await page.getByLabel("Unterzeichneter Vertrag als Grundlage").selectOption({ label: `Vertrag ${dienstleister}` });
   await page.getByRole("button", { name: "Änderungen speichern" }).click();
 }
 

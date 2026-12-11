@@ -28,6 +28,7 @@ import {
   uploadVertragDokument,
 } from "@/app/vertraege/actions";
 import { deleteBuchung } from "@/app/buchungen/actions";
+import { leereDatenbank } from "./db-utils";
 
 let uploadVerzeichnis: string;
 const vorherUpload = process.env.UPLOAD_DIR;
@@ -52,26 +53,6 @@ function formData(fields: Record<string, string>, datei?: File): FormData {
 
 function pdfFile(bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37])): File {
   return new File([bytes], "vertrag.pdf", { type: "application/pdf" });
-}
-
-async function leereDatenbank() {
-  await prisma.buchung.updateMany({ data: { bestaetigenderVertragId: null } });
-  await prisma.vertragDokument.deleteMany();
-  await prisma.budgetFreigabe.deleteMany();
-  await prisma.nachtrag.deleteMany();
-  await prisma.stornoStufe.deleteMany();
-  await prisma.vertrag.deleteMany();
-  await prisma.risikoakzeptanz.deleteMany();
-  await prisma.anzahlungEreignis.deleteMany();
-  await prisma.anzahlung.deleteMany();
-  await prisma.buchungStatusEreignis.deleteMany();
-  await prisma.buchung.deleteMany();
-  await prisma.aufgabe.deleteMany();
-  await prisma.termin.deleteMany();
-  await prisma.veranstaltung.deleteMany();
-  await prisma.kunde.deleteMany();
-  await prisma.dienstleister.deleteMany();
-  await prisma.gewerk.deleteMany();
 }
 
 async function setup() {

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { Card, PageHeader } from "@/components/ui";
 import { VeranstaltungForm } from "@/components/veranstaltung-form";
 import { updateVeranstaltung } from "@/app/veranstaltungen/actions";
+import { ladeBudgetuebersicht } from "@/lib/budget";
 import { veranstaltungToFormState } from "@/lib/mappers";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +18,9 @@ export default async function VeranstaltungBearbeitenPage({ params }: { params: 
   ]);
 
   if (!veranstaltung) notFound();
+
+  // B-8: Kontext für die Bestätigung einer Budgetsenkung unter die verbindlichen Kosten.
+  const budget = await ladeBudgetuebersicht(veranstaltung.id);
 
   return (
     <div>
@@ -37,6 +41,8 @@ export default async function VeranstaltungBearbeitenPage({ params }: { params: 
           action={updateVeranstaltung.bind(null, veranstaltung.id)}
           initial={veranstaltungToFormState(veranstaltung)}
           kunden={kunden}
+          verbindlicheKostenCent={budget.verbindlichCent}
+          bisherigesBudgetCent={veranstaltung.budgetCent}
           submitLabel="Änderungen speichern"
         />
       </Card>

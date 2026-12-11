@@ -8,6 +8,7 @@ import { parseEuroToCents } from "@/lib/money";
 import { parseDateInput } from "@/lib/format";
 import { hasErrors, validateAnzahlung } from "@/lib/validation";
 import { syncAnzahlungsstatus } from "@/lib/anzahlung";
+import { verbraucheToken } from "@/lib/idempotenz";
 
 // Aktionen der Anzahlungshistorie (nachvollziehbare Dokumentation).
 const ANZAHLUNG_ERFASST = "ERFASST";
@@ -40,26 +41,37 @@ export async function createAnzahlung(_prev: FormState, formData: FormData): Pro
 
   if (hasErrors(errors)) return { errors, values };
 
+  // B-7 (FINAL-QA-01): Schutz vor versehentlicher Doppeluebermittlung desselben Formulars.
+  // Zwei bewusst erfasste identische Zahlungen bleiben moeglich, weil jedes Absenden ein neues
+  // Token erzeugt. Ohne Token (z. B. in Tests) wird nicht blockiert.
+  if (!verbraucheToken(read(formData, "formToken"))) {
+    return { errors: { betrag: "Dieser Zahlungseingang wurde bereits erfasst." }, values };
+  }
+
   const betragCent = parseEuroToCents(values.betrag) as number;
   const eingangAm = parseDateInput(values.eingangAm) as Date;
 
-  const anzahlung = await prisma.anzahlung.create({
-    data: {
-      veranstaltungId: values.veranstaltungId,
-      betragCent,
-      eingangAm,
-      notiz: values.notiz || null,
-    },
-  });
+  // B-9: Finanzieller Datensatz und Historieneintrag werden gemeinsam in einer Transaktion
+  // gespeichert. Bei einem Fehler entsteht kein unvollstaendiger Vorgang.
+  await prisma.$transaction(async (tx) => {
+    const anzahlung = await tx.anzahlung.create({
+      data: {
+        veranstaltungId: values.veranstaltungId,
+        betragCent,
+        eingangAm,
+        notiz: values.notiz || null,
+      },
+    });
 
-  await prisma.anzahlungEreignis.create({
-    data: {
-      veranstaltungId: values.veranstaltungId,
-      anzahlungId: anzahlung.id,
-      aktion: ANZAHLUNG_ERFASST,
-      betragNachherCent: betragCent,
-      notiz: values.notiz || null,
-    },
+    await tx.anzahlungEreignis.create({
+      data: {
+        veranstaltungId: values.veranstaltungId,
+        anzahlungId: anzahlung.id,
+        aktion: ANZAHLUNG_ERFASST,
+        betragNachherCent: betragCent,
+        notiz: values.notiz || null,
+      },
+    });
   });
 
   await syncAnzahlungsstatus(values.veranstaltungId);
@@ -82,20 +94,23 @@ export async function updateAnzahlung(id: string, _prev: FormState, formData: Fo
   const eingangAm = parseDateInput(values.eingangAm) as Date;
   const veranstaltungId = bestehend.veranstaltungId;
 
-  await prisma.anzahlung.update({
-    where: { id },
-    data: { betragCent, eingangAm, notiz: values.notiz || null },
-  });
+  // B-9: Korrektur und Historieneintrag gemeinsam in einer Transaktion.
+  await prisma.$transaction(async (tx) => {
+    await tx.anzahlung.update({
+      where: { id },
+      data: { betragCent, eingangAm, notiz: values.notiz || null },
+    });
 
-  await prisma.anzahlungEreignis.create({
-    data: {
-      veranstaltungId,
-      anzahlungId: id,
-      aktion: ANZAHLUNG_KORRIGIERT,
-      betragVorherCent: bestehend.betragCent,
-      betragNachherCent: betragCent,
-      notiz: values.notiz || null,
-    },
+    await tx.anzahlungEreignis.create({
+      data: {
+        veranstaltungId,
+        anzahlungId: id,
+        aktion: ANZAHLUNG_KORRIGIERT,
+        betragVorherCent: bestehend.betragCent,
+        betragNachherCent: betragCent,
+        notiz: values.notiz || null,
+      },
+    });
   });
 
   await syncAnzahlungsstatus(veranstaltungId);
@@ -110,16 +125,19 @@ export async function deleteAnzahlung(formData: FormData): Promise<void> {
 
   const veranstaltungId = bestehend.veranstaltungId;
 
-  await prisma.anzahlung.delete({ where: { id } });
+  // B-9: Loeschung und Historieneintrag gemeinsam in einer Transaktion.
+  await prisma.$transaction(async (tx) => {
+    await tx.anzahlung.delete({ where: { id } });
 
-  await prisma.anzahlungEreignis.create({
-    data: {
-      veranstaltungId,
-      anzahlungId: id,
-      aktion: ANZAHLUNG_GELOESCHT,
-      betragVorherCent: bestehend.betragCent,
-      betragNachherCent: null,
-    },
+    await tx.anzahlungEreignis.create({
+      data: {
+        veranstaltungId,
+        anzahlungId: id,
+        aktion: ANZAHLUNG_GELOESCHT,
+        betragVorherCent: bestehend.betragCent,
+        betragNachherCent: null,
+      },
+    });
   });
 
   await syncAnzahlungsstatus(veranstaltungId);

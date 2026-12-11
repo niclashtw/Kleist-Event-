@@ -17,26 +17,12 @@ import { prisma } from "@/lib/prisma";
 import { createRisikoakzeptanz, zuruecknehmenRisikoakzeptanz } from "@/app/buchungen/actions";
 import { berechneVendorCutoff, berechneVendorCutoffUebersicht } from "@/lib/cutoff";
 import { emptyFormState } from "@/lib/forms";
+import { leereDatenbank } from "./db-utils";
 
 function formData(fields: Record<string, string>): FormData {
   const data = new FormData();
   for (const [key, value] of Object.entries(fields)) data.set(key, value);
   return data;
-}
-
-async function leereDatenbank() {
-  await prisma.risikoakzeptanz.deleteMany();
-  await prisma.budgetFreigabe.deleteMany();
-  await prisma.anzahlungEreignis.deleteMany();
-  await prisma.anzahlung.deleteMany();
-  await prisma.buchungStatusEreignis.deleteMany();
-  await prisma.buchung.deleteMany();
-  await prisma.aufgabe.deleteMany();
-  await prisma.termin.deleteMany();
-  await prisma.veranstaltung.deleteMany();
-  await prisma.kunde.deleteMany();
-  await prisma.dienstleister.deleteMany();
-  await prisma.gewerk.deleteMany();
 }
 
 async function setup(status = "ZUGESAGT") {

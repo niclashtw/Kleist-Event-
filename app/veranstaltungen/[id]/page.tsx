@@ -108,6 +108,7 @@ export default async function VeranstaltungDetailPage({
         include: {
           dienstleister: { select: { id: true, firma: true } },
           vertraege: { select: { nachtraege: { select: { aenderungCent: true, status: true } } } },
+          stornoBuchungen: { select: { bearbeitungsstatus: true } },
         },
       },
       anzahlungen: { orderBy: [{ eingangAm: "asc" }, { erstelltAm: "asc" }] },
@@ -323,6 +324,16 @@ export default async function VeranstaltungDetailPage({
           <p>
             Diese Buchung hat zugehörige Verträge und kann deshalb nicht gelöscht werden. Bitte entfernen Sie zuerst die
             zugehörigen Verträge.
+          </p>
+        </div>
+      ) : null}
+
+      {fehler === "finanzen" ? (
+        <div className="mb-6 flex items-start gap-3 rounded-xl border border-warn-line bg-warn-soft px-4 py-3 text-sm text-warn-ink">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            Diese Veranstaltung oder Buchung hat finanzielle Nachweise (Anzahlungen, Rechnungen, Budgetfreigaben oder
+            Risikoakzeptanzen) und kann deshalb nicht gelöscht werden. Die Nachweise bleiben vollständig erhalten.
           </p>
         </div>
       ) : null}

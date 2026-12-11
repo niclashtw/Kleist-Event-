@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { vertragHinterlegen } from "./helpers";
 
 async function detailTab(page: Page, name: string) {
   await page.getByTestId("detail-tabs").getByRole("link", { name }).click();
@@ -16,9 +17,15 @@ async function anfrageErfassen(page: import("@playwright/test").Page, dienstleis
 
 async function bestaetigen(page: import("@playwright/test").Page, dienstleister: string, betrag: string, freigabe = false) {
   await page.getByRole("link", { name: `Buchung für ${dienstleister} bearbeiten` }).click();
+  await vertragHinterlegen(page, `Vertrag ${dienstleister}`);
+  await page.goto("/veranstaltungen");
+  await page.getByRole("link", { name: "F4 Gala" }).click();
+  await page.getByTestId("detail-tabs").getByRole("link", { name: "Buchungen" }).click();
+  await page.getByRole("link", { name: `Buchung für ${dienstleister} bearbeiten` }).click();
   await page.getByLabel("Status").selectOption({ label: "Bestätigt" });
   await page.getByLabel("Bestätigte Kosten").fill(betrag);
   await page.getByLabel("Bestätigungsgrundlage").selectOption({ label: "Beidseitig unterschriebener Vertrag" });
+  await page.getByLabel("Unterzeichneter Vertrag als Grundlage").selectOption({ label: `Vertrag ${dienstleister}` });
   if (freigabe) {
     await page.getByRole("checkbox", { name: "Budgetüberschreitung ausdrücklich freigeben" }).check();
     await page.getByLabel("Begründung (optional)").fill("Kurzfristig benötigte Zusatzleistung");
@@ -78,9 +85,15 @@ test("End-to-End F-004: Budgetwarnung und Freigabe einer Überschreitung", async
   // 3) Buchung, die das Budget überschreiten würde: 17.000 € + 5.000 € = 22.000 €.
   await anfrageErfassen(page, "F4 Deko", "Dekoration", "5000,00");
   await page.getByRole("link", { name: "Buchung für F4 Deko bearbeiten" }).click();
+  await vertragHinterlegen(page, "Vertrag F4 Deko");
+  await page.goto("/veranstaltungen");
+  await page.getByRole("link", { name: "F4 Gala" }).click();
+  await page.getByTestId("detail-tabs").getByRole("link", { name: "Buchungen" }).click();
+  await page.getByRole("link", { name: "Buchung für F4 Deko bearbeiten" }).click();
   await page.getByLabel("Status").selectOption({ label: "Bestätigt" });
   await page.getByLabel("Bestätigte Kosten").fill("5000,00");
   await page.getByLabel("Bestätigungsgrundlage").selectOption({ label: "Beidseitig unterschriebener Vertrag" });
+  await page.getByLabel("Unterzeichneter Vertrag als Grundlage").selectOption({ label: "Vertrag F4 Deko" });
 
   // Vorschau zeigt die konkrete Auswirkung vor der Freigabe.
   await expect(page.getByText("Bisher verbindlich")).toBeVisible();

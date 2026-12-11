@@ -19,25 +19,12 @@ import { createVeranstaltung, updateVeranstaltung } from "@/app/veranstaltungen/
 import { createBuchung, updateBuchung } from "@/app/buchungen/actions";
 import { emptyFormState } from "@/lib/forms";
 import { ladeAnzahlungsuebersicht } from "@/lib/anzahlung";
+import { erstelleUnterzeichnetenVertrag, leereDatenbank } from "./db-utils";
 
 function formData(fields: Record<string, string>): FormData {
   const data = new FormData();
   for (const [key, value] of Object.entries(fields)) data.set(key, value);
   return data;
-}
-
-async function leereDatenbank() {
-  await prisma.anzahlungEreignis.deleteMany();
-  await prisma.anzahlung.deleteMany();
-  await prisma.risikoakzeptanz.deleteMany();
-  await prisma.buchungStatusEreignis.deleteMany();
-  await prisma.buchung.deleteMany();
-  await prisma.aufgabe.deleteMany();
-  await prisma.termin.deleteMany();
-  await prisma.veranstaltung.deleteMany();
-  await prisma.kunde.deleteMany();
-  await prisma.dienstleister.deleteMany();
-  await prisma.gewerk.deleteMany();
 }
 
 async function kundeAnlegen() {
@@ -59,7 +46,14 @@ async function buchungAnlegen(veranstaltungId: string, dienstleisterId: string, 
   });
 }
 
-function bestaetigungsDaten(veranstaltungId: string, dienstleisterId: string, bestaetigt = "1200,00") {
+async function bestaetigungsDaten(
+  buchung: { id: string },
+  veranstaltungId: string,
+  dienstleisterId: string,
+  bestaetigt = "1200,00",
+) {
+  // B-6: neue verbindliche Bestaetigung benoetigt einen unterzeichneten Vertrag mit Unterlage.
+  const vertrag = await erstelleUnterzeichnetenVertrag(buchung.id);
   return formData({
     leistung: "Buffet",
     dienstleisterId,
@@ -68,6 +62,7 @@ function bestaetigungsDaten(veranstaltungId: string, dienstleisterId: string, be
     status: "BESTAETIGT",
     bestaetigt,
     bestaetigungsgrundlage: "VERTRAG_UNTERSCHRIEBEN",
+    bestaetigenderVertragId: vertrag.id,
   });
 }
 
@@ -198,7 +193,7 @@ describe("Budgetaenderungen und Konflikte (BR01)", () => {
 
     const buchung = await buchungAnlegen(veranstaltung.id, dienstleister.id);
     await expect(
-      updateBuchung(buchung.id, emptyFormState, bestaetigungsDaten(veranstaltung.id, dienstleister.id)),
+      updateBuchung(buchung.id, emptyFormState, await bestaetigungsDaten(buchung, veranstaltung.id, dienstleister.id)),
     ).rejects.toThrow(/redirect:/);
     expect((await prisma.buchung.findUniqueOrThrow({ where: { id: buchung.id } })).status).toBe("BESTAETIGT");
 
@@ -219,7 +214,11 @@ describe("Budgetaenderungen und Konflikte (BR01)", () => {
 
     // Weitere verbindliche Buchung ist gesperrt.
     const zweite = await buchungAnlegen(veranstaltung.id, dienstleister.id);
-    const result = await updateBuchung(zweite.id, emptyFormState, bestaetigungsDaten(veranstaltung.id, dienstleister.id));
+    const result = await updateBuchung(
+      zweite.id,
+      emptyFormState,
+      await bestaetigungsDaten(zweite, veranstaltung.id, dienstleister.id),
+    );
     expect(result.errors.status).toBeDefined();
     expect((await prisma.buchung.findUniqueOrThrow({ where: { id: zweite.id } })).status).toBe("ANGEFRAGT");
   });
@@ -260,7 +259,11 @@ describe("Umgehungsversuche ueber bestehende Server-Actions", () => {
     const dienstleister = await dienstleisterAnlegen();
     const buchung = await buchungAnlegen(veranstaltung.id, dienstleister.id);
 
-    const result = await updateBuchung(buchung.id, emptyFormState, bestaetigungsDaten(veranstaltung.id, dienstleister.id));
+    const result = await updateBuchung(
+      buchung.id,
+      emptyFormState,
+      await bestaetigungsDaten(buchung, veranstaltung.id, dienstleister.id),
+    );
 
     expect(result.errors.status).toBeDefined();
     expect((await prisma.buchung.findUniqueOrThrow({ where: { id: buchung.id } })).status).toBe("ANGEFRAGT");

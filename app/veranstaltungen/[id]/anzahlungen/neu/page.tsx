@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -39,6 +40,7 @@ export default async function NeueAnzahlungPage({ params }: { params: Promise<{ 
           initial={emptyFormState}
           veranstaltungId={veranstaltung.id}
           maxEingangAm={toDateInput(new Date())}
+          formToken={randomUUID()}
         />
       </Card>
     </div>

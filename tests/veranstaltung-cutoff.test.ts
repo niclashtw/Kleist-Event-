@@ -18,26 +18,12 @@ import { createVeranstaltung, updateVeranstaltung } from "@/app/veranstaltungen/
 import { berechneVendorCutoff, berechneVendorCutoffUebersicht } from "@/lib/cutoff";
 import { toDateInput } from "@/lib/format";
 import { emptyFormState } from "@/lib/forms";
+import { leereDatenbank } from "./db-utils";
 
 function formData(fields: Record<string, string>): FormData {
   const data = new FormData();
   for (const [key, value] of Object.entries(fields)) data.set(key, value);
   return data;
-}
-
-async function leereDatenbank() {
-  await prisma.risikoakzeptanz.deleteMany();
-  await prisma.budgetFreigabe.deleteMany();
-  await prisma.anzahlungEreignis.deleteMany();
-  await prisma.anzahlung.deleteMany();
-  await prisma.buchungStatusEreignis.deleteMany();
-  await prisma.buchung.deleteMany();
-  await prisma.aufgabe.deleteMany();
-  await prisma.termin.deleteMany();
-  await prisma.veranstaltung.deleteMany();
-  await prisma.kunde.deleteMany();
-  await prisma.dienstleister.deleteMany();
-  await prisma.gewerk.deleteMany();
 }
 
 describe("Vendor-Cutoff wird aus dem Veranstaltungsdatum abgeleitet", () => {

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { vertragHinterlegen } from "./helpers";
 
 async function detailTab(page: Page, name: string) {
   await page.getByTestId("detail-tabs").getByRole("link", { name }).click();
@@ -97,8 +98,16 @@ test("End-to-End F-003: Teilzahlungen, Sperre, Vertragsnachweis und Korrektur", 
     page.getByText("Für die verbindliche Bestätigung wird der beidseitig unterschriebene Vertrag benötigt."),
   ).toBeVisible();
 
-  // Schritt 8: mit Vertragsnachweis bestätigen.
+  // Schritt 8: unterzeichneten Vertrag mit Unterlage hinterlegen (B-6) und damit bestätigen.
+  await vertragHinterlegen(page, "F3 Vertrag");
+  await page.goto("/veranstaltungen");
+  await page.getByRole("link", { name: "F3 Gala" }).click();
+  await detailTab(page, "Buchungen");
+  await page.getByRole("link", { name: "Buchung für F3 Catering bearbeiten" }).click();
+  await page.getByLabel("Status").selectOption({ label: "Bestätigt" });
+  await page.getByLabel("Bestätigte Kosten").fill("1600,00");
   await page.getByLabel("Bestätigungsgrundlage").selectOption({ label: "Beidseitig unterschriebener Vertrag" });
+  await page.getByLabel("Unterzeichneter Vertrag als Grundlage").selectOption({ label: "F3 Vertrag" });
   await page.getByRole("button", { name: "Änderungen speichern" }).click();
   await expect(page.getByRole("cell", { name: "Bestätigt" })).toBeVisible();
   await expect(page.getByText("Verbindlich bestätigte Dienstleisterkosten")).toBeVisible();

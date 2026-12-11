@@ -12,12 +12,14 @@ export function AnzahlungForm({
   initial,
   veranstaltungId,
   maxEingangAm,
+  formToken,
   submitLabel = "Zahlungseingang speichern",
 }: {
   action: AnzahlungAction;
   initial: FormState;
   veranstaltungId: string;
   maxEingangAm?: string;
+  formToken?: string;
   submitLabel?: string;
 }) {
   const [state, formAction] = useActionState(action, initial);
@@ -26,6 +28,7 @@ export function AnzahlungForm({
   return (
     <form action={formAction} className="flex flex-col gap-6" noValidate>
       <input type="hidden" name="veranstaltungId" value={veranstaltungId} />
+      {formToken ? <input type="hidden" name="formToken" value={formToken} /> : null}
 
       <div className="grid gap-5 sm:grid-cols-2">
         <Field

@@ -70,7 +70,8 @@ async function pruefeBestaetigendenVertrag(
   if (storniert) {
     return {
       ok: false,
-      fehler: "Diese Buchung wurde für eine Absage bereits als storniert geklärt. Bitte vor einer erneuten verbindlichen Buchung prüfen.",
+      fehler:
+        "Diese Buchung wurde in einem Stornierungsvorgang tatsächlich als storniert geklärt. Eine stornierte Vertragsgrundlage wird nicht wiederverwendet. Bitte für eine erneute verbindliche Vereinbarung eine neue Buchung mit eigener Vertragsgrundlage anlegen.",
     };
   }
   if (vertrag.status !== "UNTERSCHRIEBEN") {
@@ -278,22 +279,20 @@ export async function updateBuchung(id: string, _prev: FormState, formData: Form
           );
         }
 
-        // F-008/BR02: Bestehen fuer die Buchung Vertraege, muss ein unterzeichneter Vertrag mit
-        // Unterlage als Bestaetigungsgrundlage ausgewaehlt werden. Bestandsbuchungen ohne Vertrag
-        // behalten die bisherige Grundlage (Grandfathering).
-        const anzahlVertraege = await tx.vertrag.count({ where: { buchungId: aktuell.id } });
-        let bestaetigenderVertragId: string | null = null;
-        if (anzahlVertraege > 0) {
-          if (!values.bestaetigenderVertragId) {
-            throw new BuchungFehler(
-              "bestaetigenderVertragId",
-              "Bitte den unterzeichneten Vertrag als Bestätigungsgrundlage auswählen.",
-            );
-          }
-          const pruefung = await pruefeBestaetigendenVertrag(tx, aktuell.id, values.bestaetigenderVertragId);
-          if (!pruefung.ok) throw new BuchungFehler("bestaetigenderVertragId", pruefung.fehler);
-          bestaetigenderVertragId = pruefung.vertragId;
+        // B-6 (FINAL-QA-01): Nach Einfuehrung der Vertragsverwaltung (F-008) genuegt ein
+        // Dropdown-Wert nicht mehr. Fuer jede neue verbindliche Bestaetigung ist ein passender,
+        // beidseitig unterzeichneter Vertrag mit Unterlage erforderlich. Bereits historisch
+        // bestaetigte Buchungen (kein Statuswechsel) bleiben unveraendert und werden nicht
+        // rueckwirkend mit erfundenen Vertragsdaten ergaenzt.
+        if (!values.bestaetigenderVertragId) {
+          throw new BuchungFehler(
+            "bestaetigenderVertragId",
+            "Für eine verbindliche Bestätigung ist ein unterzeichneter Vertrag mit hinterlegter Unterlage erforderlich. Bitte zuerst einen Vertrag anlegen und auswählen.",
+          );
         }
+        const pruefung = await pruefeBestaetigendenVertrag(tx, aktuell.id, values.bestaetigenderVertragId);
+        if (!pruefung.ok) throw new BuchungFehler("bestaetigenderVertragId", pruefung.fehler);
+        const bestaetigenderVertragId = pruefung.vertragId;
 
         await tx.buchung.update({
           where: { id },
@@ -372,7 +371,16 @@ export async function deleteBuchung(formData: FormData): Promise<void> {
       id: true,
       veranstaltungId: true,
       dienstleisterId: true,
-      _count: { select: { vertraege: true, stornoBuchungen: true, aenderungen: true } },
+      _count: {
+        select: {
+          vertraege: true,
+          stornoBuchungen: true,
+          aenderungen: true,
+          rechnungen: true,
+          budgetFreigaben: true,
+          risikoakzeptanzen: true,
+        },
+      },
     },
   });
   if (!buchung) redirect("/veranstaltungen");
@@ -387,6 +395,17 @@ export async function deleteBuchung(formData: FormData): Promise<void> {
   // einer Buchung verloren gehen. Solche Buchungen sind vor der Loeschung geschuetzt.
   if (buchung._count.stornoBuchungen > 0 || buchung._count.aenderungen > 0) {
     redirect(`/veranstaltungen/${buchung.veranstaltungId}?tab=buchungen&fehler=historie`);
+  }
+
+  // B-4 (FINAL-QA-01): Eine Buchung mit zugeordneten Rechnungen, Budgetfreigaben oder
+  // Risikoakzeptanzen darf nicht geloescht werden. Rechnungen und Zahlungen bleiben erhalten;
+  // es entsteht keine ungefangene Ausnahme.
+  if (
+    buchung._count.rechnungen > 0 ||
+    buchung._count.budgetFreigaben > 0 ||
+    buchung._count.risikoakzeptanzen > 0
+  ) {
+    redirect(`/veranstaltungen/${buchung.veranstaltungId}?tab=buchungen&fehler=finanzen`);
   }
 
   await prisma.buchung.delete({ where: { id } });

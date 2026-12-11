@@ -18,25 +18,12 @@ import { createTermin, deleteTermin, updateTermin } from "@/app/termine/actions"
 import { deleteVeranstaltung } from "@/app/veranstaltungen/actions";
 import { emptyFormState } from "@/lib/forms";
 import { toDateInput } from "@/lib/format";
+import { leereDatenbank } from "./db-utils";
 
 function formData(fields: Record<string, string>): FormData {
   const data = new FormData();
   for (const [key, value] of Object.entries(fields)) data.set(key, value);
   return data;
-}
-
-async function leereDatenbank() {
-  await prisma.termin.deleteMany();
-  await prisma.aufgabe.deleteMany();
-  await prisma.anzahlungEreignis.deleteMany();
-  await prisma.anzahlung.deleteMany();
-  await prisma.risikoakzeptanz.deleteMany();
-  await prisma.buchungStatusEreignis.deleteMany();
-  await prisma.buchung.deleteMany();
-  await prisma.veranstaltung.deleteMany();
-  await prisma.kunde.deleteMany();
-  await prisma.dienstleister.deleteMany();
-  await prisma.gewerk.deleteMany();
 }
 
 async function veranstaltungAnlegen(bezeichnung = "Gala"): Promise<string> {

@@ -18,26 +18,12 @@ import { createAnzahlung } from "@/app/anzahlungen/actions";
 import { updateBuchung } from "@/app/buchungen/actions";
 import { berechneBudget } from "@/lib/budget";
 import { emptyFormState } from "@/lib/forms";
+import { erstelleUnterzeichnetenVertrag, leereDatenbank } from "./db-utils";
 
 function formData(fields: Record<string, string>): FormData {
   const data = new FormData();
   for (const [key, value] of Object.entries(fields)) data.set(key, value);
   return data;
-}
-
-async function leereDatenbank() {
-  await prisma.risikoakzeptanz.deleteMany();
-  await prisma.budgetFreigabe.deleteMany();
-  await prisma.anzahlungEreignis.deleteMany();
-  await prisma.anzahlung.deleteMany();
-  await prisma.buchungStatusEreignis.deleteMany();
-  await prisma.buchung.deleteMany();
-  await prisma.aufgabe.deleteMany();
-  await prisma.termin.deleteMany();
-  await prisma.veranstaltung.deleteMany();
-  await prisma.kunde.deleteMany();
-  await prisma.dienstleister.deleteMany();
-  await prisma.gewerk.deleteMany();
 }
 
 async function setup({ status = "ZUGESAGT", mitAnzahlung = false }: { status?: string; mitAnzahlung?: boolean } = {}) {
@@ -132,6 +118,7 @@ describe("Dienstleister ersetzen (F-005)", () => {
 
   it("bestätigt eine Buchung auch mit gewechseltem Dienstleister (BR01/BR02 bleiben wirksam)", async () => {
     const { veranstaltung, neu, buchung } = await setup({ status: "ZUGESAGT", mitAnzahlung: true });
+    const vertrag = await erstelleUnterzeichnetenVertrag(buchung.id);
     await expect(
       updateBuchung(
         buchung.id,
@@ -144,6 +131,7 @@ describe("Dienstleister ersetzen (F-005)", () => {
           veranstaltungId: veranstaltung.id,
           bestaetigt: "5000,00",
           bestaetigungsgrundlage: "VERTRAG_UNTERSCHRIEBEN",
+          bestaetigenderVertragId: vertrag.id,
         }),
       ),
     ).rejects.toThrow(/redirect:/);

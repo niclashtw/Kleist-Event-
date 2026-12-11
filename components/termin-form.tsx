@@ -43,11 +43,11 @@ export function TerminForm({
       {fixedVeranstaltung ? <input type="hidden" name="veranstaltungId" value={fixedVeranstaltung.id} /> : null}
 
       <Field
-        label="Termin"
+        label="Art / Bezeichnung"
         htmlFor="termin-bezeichnung"
         required
         error={state.errors.bezeichnung}
-        hint="Kurz und konkret, z. B. „Kundenbriefing“ oder „Locationbesichtigung“."
+        hint="Art des Termins, kurz und konkret, z. B. „Kundenbriefing“ oder „Locationbesichtigung“."
       >
         <input
           id="termin-bezeichnung"

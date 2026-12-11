@@ -25,6 +25,7 @@ import { updateBuchung } from "@/app/buchungen/actions";
 import { emptyFormState } from "@/lib/forms";
 import { VORLAEUFIG_PRAEFIX } from "@/lib/vorlagen";
 import { formatDate, subtractDays } from "@/lib/format";
+import { leereDatenbank } from "./db-utils";
 
 function formData(fields: Record<string, string | string[]>): FormData {
   const data = new FormData();
@@ -33,24 +34,6 @@ function formData(fields: Record<string, string | string[]>): FormData {
     else data.set(key, value);
   }
   return data;
-}
-
-async function leereDatenbank() {
-  await prisma.vorlageDienstleister.deleteMany();
-  await prisma.vorlageAufgabe.deleteMany();
-  await prisma.vorlageTermin.deleteMany();
-  await prisma.veranstaltungVorlage.deleteMany();
-  await prisma.aufgabe.deleteMany();
-  await prisma.anzahlungEreignis.deleteMany();
-  await prisma.anzahlung.deleteMany();
-  await prisma.risikoakzeptanz.deleteMany();
-  await prisma.buchungStatusEreignis.deleteMany();
-  await prisma.buchung.deleteMany();
-  await prisma.termin.deleteMany();
-  await prisma.veranstaltung.deleteMany();
-  await prisma.kunde.deleteMany();
-  await prisma.dienstleister.deleteMany();
-  await prisma.gewerk.deleteMany();
 }
 
 const POSITIONEN = JSON.stringify({

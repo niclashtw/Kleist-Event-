@@ -39,6 +39,7 @@ export default async function VeranstaltungenPage() {
           geaendertAm: true,
           dienstleister: { select: { firma: true } },
           vertraege: { select: { nachtraege: { select: { aenderungCent: true, status: true } } } },
+          stornoBuchungen: { select: { bearbeitungsstatus: true } },
         },
       },
       aufgaben: { select: { erledigt: true } },

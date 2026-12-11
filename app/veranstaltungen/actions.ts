@@ -5,10 +5,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { read, type FormState } from "@/lib/forms";
-import { parseEuroToCents } from "@/lib/money";
+import { formatCents, parseEuroToCents } from "@/lib/money";
 import { parseDateInput, subtractDays } from "@/lib/format";
 import { hasErrors, validateErfahrungsnotiz, validateVeranstaltung } from "@/lib/validation";
 import { berechneAnzahlung, summeAnzahlungenCent, syncAnzahlungsstatus } from "@/lib/anzahlung";
+import { ladeBudgetuebersicht } from "@/lib/budget";
 import { VENDOR_CUTOFF_TAGE } from "@/lib/cutoff";
 import { erfordertPruefung, vergleicheVeranstaltung } from "@/lib/aenderungen";
 
@@ -190,6 +191,31 @@ export async function updateVeranstaltung(
       "Bitte die Wiederaufnahme über die Aktion „Wiederaufnehmen“ ausdrücklich bestätigen.";
   }
 
+  // B-8 (FINAL-QA-01): Wird das Budget so gesenkt, dass bestehende verbindliche Kosten das neue
+  // Budget überschreiten, muss die Überschreitung ausdrücklich bestätigt und im Änderungsverlauf
+  // dokumentiert werden. Bestehende Buchungen, Verträge, Zahlungen und Freigaben bleiben unverändert.
+  const neuesBudgetCent = budgetCentAus(values.budget);
+  let budgetSenkungUeberschreitung = false;
+  let verbindlicheKostenCent = 0;
+  if (!hasErrors(errors) && bestehend) {
+    const budget = await ladeBudgetuebersicht(id);
+    verbindlicheKostenCent = budget.verbindlichCent;
+    const altesBudgetCent = bestehend.budgetCent;
+    if (
+      neuesBudgetCent !== null &&
+      verbindlicheKostenCent > 0 &&
+      neuesBudgetCent < verbindlicheKostenCent &&
+      (altesBudgetCent === null || neuesBudgetCent < altesBudgetCent)
+    ) {
+      budgetSenkungUeberschreitung = true;
+      if (read(formData, "budgetSenkungBestaetigt") !== "on") {
+        errors.budgetSenkungBestaetigt =
+          `Das neue Budget (${formatCents(neuesBudgetCent)}) liegt unter den bereits verbindlichen Kosten ` +
+          `(${formatCents(verbindlicheKostenCent)}). Bitte die resultierende Überschreitung ausdrücklich bestätigen.`;
+      }
+    }
+  }
+
   if (hasErrors(errors)) return { errors, values };
 
   const datum = parseDateInput(values.datum);
@@ -217,6 +243,16 @@ export async function updateVeranstaltung(
     if (aenderungen.length > 0) {
       const gruppe = randomUUID();
       const pruefung = erfordertPruefung(aenderungen);
+      // B-8: Die ausdrückliche Freigabe einer Budgetsenkung unter die verbindlichen Kosten wird
+      // im vorhandenen Änderungsverlauf nachvollziehbar dokumentiert (kein paralleles System).
+      const dokumentationsGrund = budgetSenkungUeberschreitung
+        ? [
+            grund,
+            `Budgetüberschreitung ausdrücklich freigegeben (neues Budget ${formatCents(neuesBudgetCent!)}, verbindliche Kosten ${formatCents(verbindlicheKostenCent)}).`,
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : grund || null;
       await tx.veranstaltungAenderung.createMany({
         data: aenderungen.map((aenderung) => ({
           veranstaltungId: id,
@@ -225,7 +261,7 @@ export async function updateVeranstaltung(
           feld: aenderung.feld,
           vorherWert: aenderung.vorherWert,
           nachherWert: aenderung.nachherWert,
-          grund: grund || null,
+          grund: dokumentationsGrund,
           pruefungStatus: pruefung ? "OFFEN" : "KEINE_ERFORDERLICH",
           pruefungAm: pruefung ? null : new Date(),
         })),
@@ -251,6 +287,17 @@ export async function deleteVeranstaltung(formData: FormData): Promise<void> {
   const anzahlBuchungen = await prisma.buchung.count({ where: { veranstaltungId: id } });
   if (anzahlBuchungen > 0) {
     redirect(`/veranstaltungen/${id}?fehler=buchungen`);
+  }
+
+  // B-1 (FINAL-QA-01): Finanzielle Nachweise schützen die Veranstaltung vor versehentlichem
+  // Löschen. Erfasste Anzahlungen und Rechnungen dürfen nicht über einen Cascade-Pfad verloren
+  // gehen; es erfolgt keine automatische Löschung, Umbuchung oder Rückzahlung.
+  const [anzahlAnzahlungen, anzahlRechnungen] = await Promise.all([
+    prisma.anzahlung.count({ where: { veranstaltungId: id } }),
+    prisma.rechnung.count({ where: { veranstaltungId: id } }),
+  ]);
+  if (anzahlAnzahlungen > 0 || anzahlRechnungen > 0) {
+    redirect(`/veranstaltungen/${id}?fehler=finanzen`);
   }
 
   // F-006: Eine Veranstaltung mit erfassten Aufgaben darf nicht versehentlich geloescht werden

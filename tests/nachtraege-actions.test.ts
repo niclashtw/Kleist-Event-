@@ -19,6 +19,7 @@ vi.mock("next/navigation", () => ({
 import { prisma } from "@/lib/prisma";
 import { emptyFormState } from "@/lib/forms";
 import { ladeBudgetuebersicht } from "@/lib/budget";
+import { leereDatenbank } from "./db-utils";
 import {
   confirmNachtrag,
   createNachtrag,
@@ -45,26 +46,6 @@ function formData(fields: Record<string, string>, datei?: File): FormData {
   for (const [key, value] of Object.entries(fields)) data.set(key, value);
   if (datei) data.set("datei", datei);
   return data;
-}
-
-async function leereDatenbank() {
-  await prisma.buchung.updateMany({ data: { bestaetigenderVertragId: null } });
-  await prisma.vertragDokument.deleteMany();
-  await prisma.budgetFreigabe.deleteMany();
-  await prisma.nachtrag.deleteMany();
-  await prisma.stornoStufe.deleteMany();
-  await prisma.vertrag.deleteMany();
-  await prisma.risikoakzeptanz.deleteMany();
-  await prisma.anzahlungEreignis.deleteMany();
-  await prisma.anzahlung.deleteMany();
-  await prisma.buchungStatusEreignis.deleteMany();
-  await prisma.buchung.deleteMany();
-  await prisma.aufgabe.deleteMany();
-  await prisma.termin.deleteMany();
-  await prisma.veranstaltung.deleteMany();
-  await prisma.kunde.deleteMany();
-  await prisma.dienstleister.deleteMany();
-  await prisma.gewerk.deleteMany();
 }
 
 type Options = {
@@ -120,10 +101,18 @@ async function setup(opts: Options = {}) {
 }
 
 async function nachtragAnlegen(vertragId: string, aenderung: string, bezeichnung = "Zusatzleistung") {
+  // `erstelltAm` (CURRENT_TIMESTAMP) hat nur Sekundenauflösung; bei mehreren Nachträgen in derselben
+  // Sekunde ist eine Sortierung danach nicht eindeutig. Daher den neu angelegten Datensatz über die
+  // Differenz der IDs bestimmen, statt über `erstelltAm` zu sortieren.
+  const vorher = new Set(
+    (await prisma.nachtrag.findMany({ where: { vertragId }, select: { id: true } })).map((n) => n.id),
+  );
   await expect(
     createNachtrag(emptyFormState, formData({ vertragId, bezeichnung, aenderung, zurueck: "/vertraege" })),
   ).rejects.toThrow(/redirect:/);
-  return prisma.nachtrag.findFirstOrThrow({ where: { vertragId }, orderBy: { erstelltAm: "desc" } });
+  const angelegt = (await prisma.nachtrag.findMany({ where: { vertragId } })).find((n) => !vorher.has(n.id));
+  if (!angelegt) throw new Error("Der Nachtrag wurde nicht angelegt.");
+  return angelegt;
 }
 
 const grundlage = { bestaetigungsgrundlage: "SCHRIFTLICHE_BESTAETIGUNG", zurueck: "/vertraege" };

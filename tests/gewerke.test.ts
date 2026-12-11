@@ -2,18 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { ensureGewerke, ladeGewerke } from "@/lib/gewerke";
 import { GEWERKE_START } from "@/lib/options";
-
-async function leereDatenbank() {
-  await prisma.risikoakzeptanz.deleteMany();
-  await prisma.buchungStatusEreignis.deleteMany();
-  await prisma.buchung.deleteMany();
-  await prisma.aufgabe.deleteMany();
-  await prisma.termin.deleteMany();
-  await prisma.veranstaltung.deleteMany();
-  await prisma.kunde.deleteMany();
-  await prisma.dienstleister.deleteMany();
-  await prisma.gewerk.deleteMany();
-}
+import { leereDatenbank } from "./db-utils";
 
 describe("ensureGewerke", () => {
   beforeEach(leereDatenbank);

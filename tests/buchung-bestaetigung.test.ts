@@ -17,25 +17,12 @@ import { prisma } from "@/lib/prisma";
 import { createAnzahlung } from "@/app/anzahlungen/actions";
 import { updateBuchung } from "@/app/buchungen/actions";
 import { emptyFormState } from "@/lib/forms";
+import { erstelleUnterzeichnetenVertrag, leereDatenbank } from "./db-utils";
 
 function formData(fields: Record<string, string>): FormData {
   const data = new FormData();
   for (const [key, value] of Object.entries(fields)) data.set(key, value);
   return data;
-}
-
-async function leereDatenbank() {
-  await prisma.anzahlungEreignis.deleteMany();
-  await prisma.anzahlung.deleteMany();
-  await prisma.risikoakzeptanz.deleteMany();
-  await prisma.buchungStatusEreignis.deleteMany();
-  await prisma.buchung.deleteMany();
-  await prisma.aufgabe.deleteMany();
-  await prisma.termin.deleteMany();
-  await prisma.veranstaltung.deleteMany();
-  await prisma.kunde.deleteMany();
-  await prisma.dienstleister.deleteMany();
-  await prisma.gewerk.deleteMany();
 }
 
 async function setup({ mitAnzahlung = true }: { mitAnzahlung?: boolean } = {}) {
@@ -53,6 +40,9 @@ async function setup({ mitAnzahlung = true }: { mitAnzahlung?: boolean } = {}) {
       statusHistorie: { create: { status: "ANGEFRAGT" } },
     },
   });
+  // B-6 (FINAL-QA-01): Fuer neue verbindliche Bestaetigungen ist ein unterzeichneter Vertrag
+  // mit Unterlage erforderlich.
+  const vertrag = await erstelleUnterzeichnetenVertrag(buchung.id);
 
   if (mitAnzahlung) {
     await expect(
@@ -60,7 +50,7 @@ async function setup({ mitAnzahlung = true }: { mitAnzahlung?: boolean } = {}) {
     ).rejects.toThrow(/redirect:/);
   }
 
-  return { veranstaltung, dienstleister, buchung };
+  return { veranstaltung, dienstleister, buchung, vertrag };
 }
 
 function daten(veranstaltungId: string, dienstleisterId: string, extra: Record<string, string> = {}) {
@@ -104,10 +94,14 @@ describe("Verbindliche Buchungsbestaetigung (BR02)", () => {
   });
 
   it("bestaetigt erfolgreich und speichert Kosten, Grundlage und Datum", async () => {
-    const { veranstaltung, dienstleister, buchung } = await setup();
+    const { veranstaltung, dienstleister, buchung, vertrag } = await setup();
 
     await expect(
-      updateBuchung(buchung.id, emptyFormState, daten(veranstaltung.id, dienstleister.id)),
+      updateBuchung(
+        buchung.id,
+        emptyFormState,
+        daten(veranstaltung.id, dienstleister.id, { bestaetigenderVertragId: vertrag.id }),
+      ),
     ).rejects.toThrow(/redirect:/);
 
     const gelesen = await prisma.buchung.findUniqueOrThrow({
@@ -124,9 +118,13 @@ describe("Verbindliche Buchungsbestaetigung (BR02)", () => {
   });
 
   it("verhindert ungueltige Statuswechsel serverseitig", async () => {
-    const { veranstaltung, dienstleister, buchung } = await setup();
+    const { veranstaltung, dienstleister, buchung, vertrag } = await setup();
     await expect(
-      updateBuchung(buchung.id, emptyFormState, daten(veranstaltung.id, dienstleister.id)),
+      updateBuchung(
+        buchung.id,
+        emptyFormState,
+        daten(veranstaltung.id, dienstleister.id, { bestaetigenderVertragId: vertrag.id }),
+      ),
     ).rejects.toThrow(/redirect:/);
 
     // Eine bereits bestaetigte Buchung darf in F-003 nicht zurueckgestuft werden.

@@ -17,6 +17,7 @@ import { prisma } from "@/lib/prisma";
 import { emptyFormState } from "@/lib/forms";
 import { toDateInput } from "@/lib/format";
 import { updateVeranstaltung } from "@/app/veranstaltungen/actions";
+import { leereDatenbank } from "./db-utils";
 import {
   aktualisiereAenderungBuchung,
   bestaetigeKeineBetroffenenBuchungen,
@@ -28,31 +29,6 @@ function formData(fields: Record<string, string>, multi: Record<string, string[]
   for (const [key, value] of Object.entries(fields)) data.set(key, value);
   for (const [key, werte] of Object.entries(multi)) for (const wert of werte) data.append(key, wert);
   return data;
-}
-
-async function leereDatenbank() {
-  await prisma.stornoPositionEreignis.deleteMany();
-  await prisma.stornoPosition.deleteMany();
-  await prisma.stornoBuchung.deleteMany();
-  await prisma.stornoVorgang.deleteMany();
-  await prisma.aenderungBuchung.deleteMany();
-  await prisma.veranstaltungAenderung.deleteMany();
-  await prisma.anzahlung.updateMany({ data: { rechnungId: null } });
-  await prisma.rechnung.deleteMany();
-  await prisma.anzahlungEreignis.deleteMany();
-  await prisma.anzahlung.deleteMany();
-  await prisma.buchung.updateMany({ data: { bestaetigenderVertragId: null } });
-  await prisma.nachtrag.deleteMany();
-  await prisma.stornoStufe.deleteMany();
-  await prisma.vertrag.deleteMany();
-  await prisma.buchungStatusEreignis.deleteMany();
-  await prisma.buchung.deleteMany();
-  await prisma.aufgabe.deleteMany();
-  await prisma.termin.deleteMany();
-  await prisma.veranstaltung.deleteMany();
-  await prisma.kunde.deleteMany();
-  await prisma.dienstleister.deleteMany();
-  await prisma.gewerk.deleteMany();
 }
 
 async function setup() {
