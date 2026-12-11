@@ -40,7 +40,7 @@ export default async function BuchungBearbeitenPage({ params }: { params: Promis
         description="Leistung, geplante Kosten und Status der Dienstleisterbuchung anpassen."
         actions={
           <>
-            <Link href={`/veranstaltungen/${buchung.veranstaltung.id}`} className="btn btn-ghost">
+            <Link href={`/veranstaltungen/${buchung.veranstaltung.id}?tab=buchungen`} className="btn btn-ghost">
               <ArrowLeft className="h-4 w-4" />
               Zurück
             </Link>

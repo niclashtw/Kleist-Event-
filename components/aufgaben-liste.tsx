@@ -16,20 +16,67 @@ export type AufgabeAnzeige = AufgabeKurz & {
 };
 
 /**
- * Gemeinsame Aufgabenliste fuer die Veranstaltungsdetailseite und die zentrale Uebersicht.
- * Direktes Abhaken (Checkbox), Bearbeiten (eigene Seite) und Loeschen (mit Bestaetigung).
+ * Gemeinsame Aufgabenliste fuer die Veranstaltungsdetailseite, die zentrale Uebersicht und
+ * das Dashboard. Direktes Abhaken (Checkbox), Bearbeiten (eigene Seite) und Loeschen (mit
+ * Bestaetigung). Die kompakte Variante ("compact") wird auf dem Dashboard genutzt: eine
+ * Zeile pro Aufgabe, ohne Beschreibung und ohne Bearbeiten/Loeschen, aber mit demselben
+ * direkten Abhaken ueber die bestehenden Server Actions.
  */
 export function AufgabenListe({
   aufgaben,
   zurueck,
   zeigeVeranstaltung = false,
   heute,
+  variant = "full",
 }: {
   aufgaben: AufgabeAnzeige[];
   zurueck: string;
   zeigeVeranstaltung?: boolean;
   heute: Date;
+  variant?: "full" | "compact";
 }) {
+  if (variant === "compact") {
+    return (
+      <ul className="divide-y divide-line">
+        {aufgaben.map((aufgabe) => {
+          const kategorie = kategorisiereFaelligkeit(aufgabe, heute);
+          const badge = faelligkeitBadge(kategorie);
+          return (
+            <li key={aufgabe.id} className="flex items-center gap-3 px-3.5 py-2.5">
+              <AufgabeCheckbox
+                id={aufgabe.id}
+                erledigt={aufgabe.erledigt}
+                zurueck={zurueck}
+                action={aufgabe.erledigt ? oeffneAufgabe : erledigeAufgabe}
+              />
+              <div className="min-w-0 flex-1">
+                <p className={cn("truncate text-sm font-medium", aufgabe.erledigt ? "text-muted line-through" : "text-ink")}>
+                  {aufgabe.bezeichnung}
+                </p>
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+                  {zeigeVeranstaltung && aufgabe.veranstaltung ? (
+                    <Link
+                      href={`/veranstaltungen/${aufgabe.veranstaltung.id}`}
+                      className="max-w-[12rem] truncate font-medium text-brand-strong hover:underline"
+                    >
+                      {aufgabe.veranstaltung.bezeichnung}
+                    </Link>
+                  ) : null}
+                  {aufgabe.faelligkeit ? (
+                    <span className="tabular-nums">Fällig: {formatDate(aufgabe.faelligkeit)}</span>
+                  ) : (
+                    <span>Ohne Fälligkeit</span>
+                  )}
+                </div>
+              </div>
+              {badge ? <Badge tone={badge.tone}>{badge.label}</Badge> : null}
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
   return (
     <ul className="divide-y divide-line">
       {aufgaben.map((aufgabe) => {
@@ -63,7 +110,7 @@ export function AufgabenListe({
                 {zeigeVeranstaltung && aufgabe.veranstaltung ? (
                   <Link
                     href={`/veranstaltungen/${aufgabe.veranstaltung.id}`}
-                    className="font-medium text-accent-strong hover:underline"
+                    className="font-medium text-brand-strong hover:underline"
                   >
                     {aufgabe.veranstaltung.bezeichnung}
                   </Link>

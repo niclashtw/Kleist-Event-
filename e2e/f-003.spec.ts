@@ -1,4 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function detailTab(page: Page, name: string) {
+  await page.getByTestId("detail-tabs").getByRole("link", { name }).click();
+}
 
 test.describe.configure({ mode: "serial" });
 
@@ -31,6 +35,7 @@ test("End-to-End F-003: Teilzahlungen, Sperre, Vertragsnachweis und Korrektur", 
   // Unverbindliche Anfrage erfassen.
   await page.goto("/veranstaltungen");
   await page.getByRole("link", { name: "F3 Gala" }).click();
+  await detailTab(page, "Buchungen");
   await page.getByRole("link", { name: "Anfrage erfassen" }).click();
   await page.getByLabel("Dienstleister").selectOption({ label: "F3 Catering" });
   await page.getByLabel("Leistung").fill("Abendbuffet");
@@ -43,6 +48,7 @@ test("End-to-End F-003: Teilzahlungen, Sperre, Vertragsnachweis und Korrektur", 
   await expect(page.getByText("Verbindliche Bestätigung gesperrt:")).toBeVisible();
   await expect(page.getByLabel("Status").locator("option", { hasText: "Bestätigt" })).toHaveCount(0);
   await page.getByRole("link", { name: "Zurück" }).click();
+  await detailTab(page, "Übersicht");
 
   // Schritt 2: erste Teilzahlung 4.000 €.
   await page.getByRole("link", { name: "Zahlungseingang erfassen" }).click();
@@ -80,6 +86,7 @@ test("End-to-End F-003: Teilzahlungen, Sperre, Vertragsnachweis und Korrektur", 
   await expect(page.getByText("6.000,00 €").first()).toBeVisible();
   await expect(page.getByText("100 % der erforderlichen Anzahlung")).toBeVisible();
   await expect(page.getByText("Verbindliche Buchungen freigegeben").first()).toBeVisible();
+  await detailTab(page, "Buchungen");
 
   // Schritt 7: Bestätigung ohne Vertragsnachweis wird verhindert.
   await page.getByRole("link", { name: "Buchung für F3 Catering bearbeiten" }).click();
@@ -95,15 +102,18 @@ test("End-to-End F-003: Teilzahlungen, Sperre, Vertragsnachweis und Korrektur", 
   await page.getByRole("button", { name: "Änderungen speichern" }).click();
   await expect(page.getByRole("cell", { name: "Bestätigt" })).toBeVisible();
   await expect(page.getByText("Verbindlich bestätigte Dienstleisterkosten")).toBeVisible();
+  await detailTab(page, "Übersicht");
 
   // Schritt 9: die 2.000-€-Zahlung nach unten auf 1.000 € korrigieren.
   await page.getByRole("link", { name: "Zahlungseingang über 2.000,00 € bearbeiten" }).click();
   await page.getByLabel("Eingegangener Betrag").fill("1000,00");
   await page.getByRole("button", { name: "Korrektur speichern" }).click();
+  await detailTab(page, "Buchungen");
 
   // Schritt 10: bestätigte Buchung bleibt erhalten, weitere sind gesperrt.
   await expect(page.getByRole("cell", { name: "Bestätigt" })).toBeVisible();
   await expect(page.getByText("Verbindliche Buchungen gesperrt").first()).toBeVisible();
   await expect(page.getByText("Konflikt: Anzahlung unter 30 % bei bereits bestätigten Buchungen")).toBeVisible();
+  await detailTab(page, "Übersicht");
   await expect(page.getByText("Anzahlungshistorie")).toBeVisible();
 });

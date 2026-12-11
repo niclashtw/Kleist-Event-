@@ -1,18 +1,76 @@
 @import "tailwindcss";
 
 @theme {
-  --color-canvas: #faf7f2;
+  /* --- Grundflächen (warmes Creme statt reinem Weiß) --- */
+  --color-canvas: #f4f0e6;
+  --color-canvas-deep: #ebe4d5;
   --color-surface: #ffffff;
-  --color-surface-muted: #f4efe7;
-  --color-ink: #2a2420;
-  --color-ink-soft: #554c44;
-  --color-muted: #8b8078;
-  --color-line: #ece4d9;
-  --color-accent: #bf5b38;
-  --color-accent-strong: #a2452a;
-  --color-accent-soft: #f7e9e2;
+  --color-surface-muted: #f1ebde;
+  --color-surface-inset: #f8f4ec;
+
+  /* --- Text --- */
+  --color-ink: #1b1b1b;
+  --color-ink-soft: #4a4640;
+  --color-muted: #8a8278;
+  --color-ink-invert: #f6f2e6;
+
+  /* --- Rahmen --- */
+  --color-line: #e7e0d2;
+  --color-line-strong: #d8cfbc;
+
+  /* --- Sidebar (Graphit) --- */
+  --color-sidebar: #161616;
+  --color-sidebar-elevated: #1f1e1c;
+  --color-sidebar-hover: #262421;
+  --color-sidebar-active: #302d28;
+  --color-sidebar-muted: #928d84;
+
+  /* --- Primäraktion (Variante A: Graphit) --- */
+  --color-accent: #1b1b1b;
+  --color-accent-strong: #000000;
+  --color-accent-soft: #ece5d7;
+
+  /* --- Marken-Akzent (kräftiges Rosé) --- */
+  --color-brand: #c0548b;
+  --color-brand-strong: #a23a6f;
+  --color-brand-soft: #f7e1ee;
+
+  /* --- Pastell-Dekor (Flächen) --- */
+  --color-rose-soft: #f9e7f1;
+  --color-gelb-soft: #fbf2d3;
+  --color-salbei-soft: #e9f0dc;
+  --color-hellblau-soft: #e1eaf7;
+  --color-lavendel-soft: #eee4f7;
+  --color-apricot-soft: #fbe7dd;
+
+  /* --- Pastell-Dekor (kräftige Variante für Text/Rahmen) --- */
+  --color-rose-strong: #c0548b;
+  --color-gelb-strong: #9a7715;
+  --color-salbei-strong: #4e6b2a;
+  --color-hellblau-strong: #2c4a73;
+  --color-lavendel-strong: #6a4a93;
+  --color-apricot-strong: #a64b2e;
+
+  /* --- Status (semantisch, kontrastgeprüft) --- */
+  --color-ok-soft: #e6efd8;
+  --color-ok-line: #c8d6a6;
+  --color-ok-ink: #47661f;
+  --color-info-soft: #dce7f5;
+  --color-info-line: #bcd0e8;
+  --color-info-ink: #2c4a73;
+  --color-warn-soft: #fbf1ce;
+  --color-warn-line: #ebd79a;
+  --color-warn-ink: #8a6a11;
+  --color-danger-soft: #f8e0dc;
+  --color-danger-line: #efbeb4;
+  --color-danger-ink: #9b2c1e;
+
+  /* --- Typografie --- */
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-display: var(--font-fraunces), ui-serif, Georgia, "Times New Roman", serif;
+  --font-display: var(--font-space-grotesk), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  /* --- Rundungen --- */
+  --radius-card: 1.25rem;
 }
 
 @layer base {
@@ -22,19 +80,26 @@
 
   body {
     @apply bg-canvas text-ink font-sans antialiased;
+    background-image: radial-gradient(120% 120% at 100% 0%, rgba(192, 84, 139, 0.05) 0%, transparent 45%);
+    background-attachment: fixed;
+  }
+
+  ::selection {
+    background: var(--color-brand-soft);
+    color: var(--color-brand-strong);
   }
 }
 
 @layer components {
   .input {
-    @apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink shadow-sm outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/20;
+    @apply w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-4 focus:ring-brand/15;
   }
 
   .select {
-    @apply w-full cursor-pointer appearance-none rounded-lg border border-line bg-surface px-3 py-2 pr-9 text-sm text-ink shadow-sm outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238b8078' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    @apply w-full cursor-pointer appearance-none rounded-xl border border-line bg-surface px-3.5 py-2.5 pr-10 text-sm text-ink outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/15;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238a8278' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
-    background-position: right 0.75rem center;
+    background-position: right 0.85rem center;
     background-size: 1rem 1rem;
   }
 
@@ -43,15 +108,15 @@
   }
 
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition disabled:opacity-60;
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20 disabled:opacity-60;
   }
 
   .btn-primary {
-    @apply bg-accent text-white shadow-sm hover:bg-accent-strong;
+    @apply bg-accent text-ink-invert hover:bg-accent-strong;
   }
 
   .btn-secondary {
-    @apply border border-line bg-surface text-ink hover:bg-surface-muted;
+    @apply border border-line bg-surface text-ink hover:border-line-strong hover:bg-surface-muted;
   }
 
   .btn-ghost {
@@ -59,10 +124,23 @@
   }
 
   .btn-danger {
-    @apply border border-red-200 bg-white text-red-700 hover:bg-red-50;
+    @apply border border-danger-line bg-surface text-danger-ink hover:bg-danger-soft;
   }
 
   .card {
-    @apply rounded-2xl border border-line bg-surface shadow-sm;
+    @apply rounded-[var(--radius-card)] border border-line bg-surface;
+  }
+
+  /* Navigation in der dunklen Sidebar */
+  .nav-link {
+    @apply flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition;
+  }
+
+  .nav-link-active {
+    @apply bg-sidebar-active text-white;
+  }
+
+  .nav-link-idle {
+    @apply text-sidebar-muted hover:bg-sidebar-hover hover:text-white;
   }
 }

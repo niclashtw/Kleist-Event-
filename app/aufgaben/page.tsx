@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, ListChecks, Plus } from "lucide-react";
+import { AlertTriangle, CalendarClock, ListChecks, Plus } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { Badge, Card, CardHeader, EmptyState, PageHeader, StatCard, cn } from "@/components/ui";
 import { AufgabeForm } from "@/components/aufgabe-form";
@@ -128,15 +128,19 @@ export default async function AufgabenPage({
       ) : null}
 
       <div className="mb-4 grid gap-4 sm:grid-cols-3">
-        <StatCard testId="aufgaben-kennzahl-offen" label="Offene Aufgaben" value={kennzahlen.offen} hint="aktive Veranstaltungen" />
+        <StatCard testId="aufgaben-kennzahl-offen" tone="hellblau" icon={ListChecks} label="Offene Aufgaben" value={kennzahlen.offen} hint="aktive Veranstaltungen" />
         <StatCard
           testId="aufgaben-kennzahl-ueberfaellig"
+          tone="rose"
+          icon={AlertTriangle}
           label="Überfällig"
           value={kennzahlen.ueberfaellig}
           hint="aktive Veranstaltungen"
         />
         <StatCard
           testId="aufgaben-kennzahl-heute"
+          tone="gelb"
+          icon={CalendarClock}
           label="Heute fällig"
           value={kennzahlen.heute}
           hint="aktive Veranstaltungen"

@@ -22,7 +22,7 @@ export function TermineDetailBereich({
   termine: TerminKurz[];
   ueberschneidungen?: Map<string, TerminAnzeige[]>;
 }) {
-  const zurueck = `/veranstaltungen/${veranstaltungId}`;
+  const zurueck = `/veranstaltungen/${veranstaltungId}?tab=termine`;
   const heute = new Date();
   const sortiert = sortiereTermine(termine, "asc");
   const anstehend = sortiert.filter((termin) => terminTagKategorie(termin, heute) !== "VERGANGEN");

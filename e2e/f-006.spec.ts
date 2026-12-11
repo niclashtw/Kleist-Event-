@@ -1,5 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
+async function detailTab(page: Page, name: string) {
+  await page.getByTestId("detail-tabs").getByRole("link", { name }).click();
+}
+
 test.describe.configure({ mode: "serial" });
 
 // Datum als deutscher Kalendertag relativ zu heute (YYYY-MM-DD), zeitzonenunabhaengig.
@@ -48,6 +52,7 @@ test("End-to-End F-006: Aufgabenlebenszyklus über Detailseite und zentrale Übe
   const veranstaltungUrl = page.url();
 
   // 1) Mehrere Aufgaben mit unterschiedlichen Eigenschaften erstellen.
+  await detailTab(page, "Aufgaben");
   await aufgabeHinzufuegen(page, "F6 Angebot versenden");
   await aufgabeHinzufuegen(page, "F6 Menü abstimmen", germanDayPlus(5));
   await aufgabeHinzufuegen(page, "F6 Sitzplan vorbereiten", germanDayPlus(-2)); // überfällig
@@ -110,6 +115,7 @@ test("End-to-End F-006: Aufgabenlebenszyklus über Detailseite und zentrale Übe
 
   // 9) Synchronisierung mit der Veranstaltungsdetailseite.
   await page.goto(veranstaltungUrl);
+  await detailTab(page, "Aufgaben");
   await expect(page.getByText("F6 Nachbereitung Feedback").first()).toBeVisible();
   await expect(page.getByText("0 von 4 Aufgaben erledigt")).toBeVisible();
 
@@ -118,6 +124,7 @@ test("End-to-End F-006: Aufgabenlebenszyklus über Detailseite und zentrale Übe
   await page.getByRole("link", { name: "Bearbeiten" }).first().click();
   await page.getByLabel("Veranstaltungsstatus").selectOption({ label: "Abgesagt" });
   await page.getByRole("button", { name: "Änderungen speichern" }).click();
+  await detailTab(page, "Aufgaben");
   await expect(page.getByText("F6 Menü abstimmen").first()).toBeVisible();
 
   await page.goto("/aufgaben");

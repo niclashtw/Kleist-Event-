@@ -1,4 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function detailTab(page: Page, name: string) {
+  await page.getByTestId("detail-tabs").getByRole("link", { name }).click();
+}
 
 test.describe.configure({ mode: "serial" });
 
@@ -58,6 +62,7 @@ test("End-to-End F-004: Budgetwarnung und Freigabe einer Überschreitung", async
   await expect(page.getByText("Verbindliche Buchungen freigegeben").first()).toBeVisible();
 
   // 1) Bestätigte Kosten unterhalb der Warnschwelle: 15.000 € = 75 %.
+  await detailTab(page, "Buchungen");
   await anfrageErfassen(page, "F4 Catering", "Abendbuffet", "15000,00");
   await bestaetigen(page, "F4 Catering", "15000,00");
   await expect(page.getByText("Verbindlich bestätigte Dienstleisterkosten")).toBeVisible();

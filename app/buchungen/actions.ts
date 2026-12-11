@@ -84,7 +84,7 @@ export async function createBuchung(_prev: FormState, formData: FormData): Promi
   revalidatePath(`/dienstleister/${values.dienstleisterId}`);
   revalidatePath("/dienstleister");
   revalidatePath("/");
-  redirect(`/veranstaltungen/${buchung.veranstaltungId}`);
+  redirect(`/veranstaltungen/${buchung.veranstaltungId}?tab=buchungen`);
 }
 
 export async function updateBuchung(id: string, _prev: FormState, formData: FormData): Promise<FormState> {
@@ -271,7 +271,7 @@ export async function updateBuchung(id: string, _prev: FormState, formData: Form
   revalidatePath(`/dienstleister/${values.dienstleisterId}`);
   revalidatePath(`/dienstleister/${bestehend.dienstleisterId}`);
   revalidatePath("/dienstleister");
-  redirect(`/veranstaltungen/${bestehend.veranstaltungId}`);
+  redirect(`/veranstaltungen/${bestehend.veranstaltungId}?tab=buchungen`);
 }
 
 export async function deleteBuchung(formData: FormData): Promise<void> {
@@ -285,7 +285,7 @@ export async function deleteBuchung(formData: FormData): Promise<void> {
   revalidatePath(`/dienstleister/${buchung.dienstleisterId}`);
   revalidatePath("/dienstleister");
   revalidatePath("/");
-  redirect(`/veranstaltungen/${buchung.veranstaltungId}`);
+  redirect(`/veranstaltungen/${buchung.veranstaltungId}?tab=buchungen`);
 }
 
 /**
@@ -336,7 +336,7 @@ export async function createRisikoakzeptanz(_prev: FormState, formData: FormData
   });
 
   revalidateVeranstaltung(buchung!.veranstaltungId);
-  redirect(`/veranstaltungen/${buchung!.veranstaltungId}`);
+  redirect(`/veranstaltungen/${buchung!.veranstaltungId}?tab=buchungen`);
 }
 
 /** Nimmt eine Risikoakzeptanz zurueck; die Buchung erscheint wieder als offener Handlungsbedarf. */
@@ -353,5 +353,5 @@ export async function zuruecknehmenRisikoakzeptanz(formData: FormData): Promise<
   }
 
   revalidateVeranstaltung(akzeptanz.veranstaltungId);
-  redirect(`/veranstaltungen/${akzeptanz.veranstaltungId}`);
+  redirect(`/veranstaltungen/${akzeptanz.veranstaltungId}?tab=buchungen`);
 }

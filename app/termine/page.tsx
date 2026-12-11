@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, LayoutGrid, List } from "lucide-react";
+import { AlertTriangle, LayoutGrid, List, Plus } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { Badge, Card, CardHeader, EmptyState, PageHeader, StatCard } from "@/components/ui";
 import { TerminForm } from "@/components/termin-form";
@@ -263,18 +263,29 @@ export default async function TerminePage({
         </form>
       </Card>
 
-      <Card className="mb-6">
-        <CardHeader title="Termin hinzufügen" description="Termin direkt in der Übersicht anlegen." />
-        <div className="p-5">
-          <TerminForm
-            action={createTermin}
-            initial={emptyFormState}
-            zurueck={zurueck}
-            veranstaltungen={veranstaltungen}
-            defaultDatum={/^\d{4}-\d{2}-\d{2}$/.test(neuDatum) ? neuDatum : ""}
-            submitLabel="Termin speichern"
-          />
-        </div>
+      <Card className="mb-6 overflow-hidden">
+        <details>
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 hover:bg-surface-muted/40">
+            <span>
+              <span className="font-display text-base font-semibold tracking-tight text-ink">Termin hinzufügen</span>
+              <span className="mt-0.5 block text-sm text-ink-soft">Termin direkt in der Übersicht anlegen.</span>
+            </span>
+            <span className="btn btn-primary px-3 py-1.5 text-xs">
+              <Plus className="h-3.5 w-3.5" />
+              Neu
+            </span>
+          </summary>
+          <div className="border-t border-line p-5">
+            <TerminForm
+              action={createTermin}
+              initial={emptyFormState}
+              zurueck={zurueck}
+              veranstaltungen={veranstaltungen}
+              defaultDatum={/^\d{4}-\d{2}-\d{2}$/.test(neuDatum) ? neuDatum : ""}
+              submitLabel="Termin speichern"
+            />
+          </div>
+        </details>
       </Card>
 
       {ansicht === "kalender" ? (

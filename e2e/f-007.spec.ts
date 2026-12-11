@@ -1,5 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
+async function detailTab(page: Page, name: string) {
+  await page.getByTestId("detail-tabs").getByRole("link", { name }).click();
+}
+
 test.describe.configure({ mode: "serial" });
 
 // Datum als deutscher Kalendertag relativ zu heute (YYYY-MM-DD), zeitzonenunabhaengig.
@@ -60,6 +64,7 @@ test("End-to-End F-007: Terminlebenszyklus über Detailseite, Liste und Kalender
   const veranstaltungUrl = page.url();
 
   // 1) Mehrere Termine mit unterschiedlichen Zeitpunkten erstellen.
+  await detailTab(page, "Termine");
   await terminAufDetailseite(page, {
     bezeichnung: "F7 Locationbesichtigung",
     datum: germanDayPlus(10),
@@ -92,6 +97,7 @@ test("End-to-End F-007: Terminlebenszyklus über Detailseite, Liste und Kalender
   await page.getByLabel("Kunde").selectOption({ label: "F7 Kunde" });
   await page.getByLabel("Datum").fill(germanDayPlus(12));
   await page.getByRole("button", { name: "Veranstaltung speichern" }).click();
+  await detailTab(page, "Termine");
   await terminAufDetailseite(page, {
     bezeichnung: "F7 Catering-Abstimmung",
     datum: germanDayPlus(10),
@@ -168,6 +174,7 @@ test("End-to-End F-007: Terminlebenszyklus über Detailseite, Liste und Kalender
   await page.getByRole("link", { name: "Bearbeiten" }).first().click();
   await page.getByLabel("Veranstaltungsstatus").selectOption({ label: "Abgesagt" });
   await page.getByRole("button", { name: "Änderungen speichern" }).click();
+  await detailTab(page, "Termine");
   await expect(page.getByText("F7 Locationbesichtigung").first()).toBeVisible();
 
   await page.goto("/termine");

@@ -1,5 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
+async function detailTab(page: Page, name: string) {
+  await page.getByTestId("detail-tabs").getByRole("link", { name }).click();
+}
+
 test.describe.configure({ mode: "serial" });
 
 // Datum als deutscher Kalendertag relativ zu heute (YYYY-MM-DD), damit der Test
@@ -76,6 +80,7 @@ test("End-to-End F-005: Buchungsfrist überwachen, Risiko akzeptieren und Dienst
   await page.getByRole("button", { name: "Zahlungseingang speichern" }).click();
 
   // Drei unverbindliche Anfragen
+  await detailTab(page, "Buchungen");
   await anfrageErfassen(page, "F5 Catering", "Abendbuffet", "8000,00");
   await anfrageErfassen(page, "F5 Technik", "Licht und Ton", "4000,00");
   await anfrageErfassen(page, "F5 Deko", "Dekoration", "3000,00");

@@ -40,7 +40,7 @@ export function AufgabenDetailBereich({
   aufgaben: AufgabeKurz[];
 }) {
   const heute = aufgabenHeute();
-  const zurueck = `/veranstaltungen/${veranstaltungId}`;
+  const zurueck = `/veranstaltungen/${veranstaltungId}?tab=aufgaben`;
   const kennzahlen = berechneAufgabenKennzahlen(aufgaben, heute);
   const sortiert = sortiereAufgaben(aufgaben, heute);
   const offen = sortiert.filter((aufgabe) => !aufgabe.erledigt);

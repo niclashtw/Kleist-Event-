@@ -1,4 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function detailTab(page: Page, name: string) {
+  await page.getByTestId("detail-tabs").getByRole("link", { name }).click();
+}
 
 test.describe.configure({ mode: "serial" });
 
@@ -32,6 +36,7 @@ test("End-to-End: Kunde, Veranstaltung, Dienstleister, Anfrage, Status und Progn
   await page.goto("/veranstaltungen");
   await page.getByRole("link", { name: "E2E Gala" }).click();
   await expect(page.getByRole("heading", { name: "E2E Gala" })).toBeVisible();
+  await detailTab(page, "Buchungen");
   await page.getByRole("link", { name: "Anfrage erfassen" }).click();
 
   await page.getByLabel("Dienstleister").selectOption({ label: "E2E Tafelwerk" });

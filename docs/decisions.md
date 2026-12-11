@@ -56,7 +56,11 @@
 
 ## Designentscheidungen
 
-Richtung: **ruhig und editorial**. Ruhige, hochwertige Optik wie eine professionelle Eventmanagement-Software.
+> **Hinweis:** Diese ursprüngliche Richtung (Terrakotta/Fraunces, „ruhig und editorial") ist durch
+> **DESIGN-01** abgelöst. Verbindlich ist die unten dokumentierte neue Designsprache. Die folgenden
+> Punkte bleiben nur als historischer Verlauf erhalten.
+
+Richtung (historisch): **ruhig und editorial**. Ruhige, hochwertige Optik wie eine professionelle Eventmanagement-Software.
 
 - Grundfläche: warmes Off-White (`#faf7f2`), Karten in Weiß, weiche Stein-Töne für Flächen.
 - Akzentfarbe: Terrakotta (`#bf5b38`) nur für Hauptaktionen und den aktiven Menüpunkt.
@@ -437,6 +441,107 @@ F-003 bis F-005 müssen die Prüfungen ergänzen und die Felder entsprechend abs
   die abschließende Qualitätsphase **nach F-011** verschoben und dort nachgeholt. Als Abnahme für
   F-007 gelten bis dahin die automatisierten Tests.
 - **Migration:** Additive Migration `20261210233901_add_termin`; bestehende Daten bleiben erhalten.
+
+## DESIGN-01 – Visuelles Redesign (11.12.2026)
+
+Dieser Zwischenschritt liegt zwischen F-007 und F-008 und ist **rein gestalterisch**. Es wurden
+**keine** Geschäftsregeln, Berechnungen, Statuslogiken, das Prisma-Datenmodell oder bestehende
+Daten verändert. Es gab **keine Migration** und es wurden **keine** Funktionen entfernt. F-008 bis
+F-011 bleiben unangetastet. SPEC.md und AGENTS.md bleiben unverändert, die Feature-Nummerierung
+F-001 bis F-011 und der Fertigstellungsstatus von F-001 bis F-007 bleiben erhalten.
+
+- **Designsprache und Referenz:** Eine hochwertige, kompakte, kreative SaaS-Oberfläche mit dunkler
+  Sidebar, warmer Grundfläche, pastellfarbenen Informationskarten und unterschiedlichen Kartengrößen
+  (Bento-Grid). Die Gestaltung orientiert sich an den bereitgestellten Designreferenzen; übernommen
+  wurden ausschließlich Designsprache, Farbwelt, visuelle Hierarchie, Typografie, Karten-, Sidebar-,
+  Kalender- und Tabellenästhetik. Es wurden **keine** fachlichen Inhalte oder branchenfremden
+  Funktionen übernommen. Kleist Event bleibt eine Eventmanagement-Anwendung für Sabine Kleist.
+- **Farbwelt (zentrale Design-Tokens in `app/globals.css`):** Graphit `#181818` für Sidebar und
+  Primäraktionen, warmer cremefarbener Hintergrund (`--color-canvas`), getönte Oberflächen, Pastelltöne
+  Rosé `#ECB6D5`, Gelb `#F3D76F`, Salbeigrün `#B7C58D`, Hellblau `#B6CDEB`, Lavendel `#CFB5E8`,
+  Apricot `#F3B59D` als Soft-/Strong-Varianten für Informationskarten. Semantische Statusfarben
+  (`ok`/`info`/`warn`/`danger`) mit Soft-, Linien- und Textton; Warnungen und kritische Zustände
+  bleiben eindeutig. Statusinformationen werden weiterhin zusätzlich durch Text/Badges vermittelt,
+  nie ausschließlich durch Farbe. Akzentfarbe: Magenta (`--color-brand`) für Akzente und Fokus,
+  Primärbutton-Variante A: graphitfarben mit weißer Schrift.
+- **Typografie:** Space Grotesk (über `next/font/google`, selbst gehostet) für Überschriften und
+  Kennzahlen (`--font-display`), Inter für Fließtext und Bedienelemente. Beide Schriften fallen bei
+  technischen Problemen aufeinander bzw. auf die Systemschrift zurück. Keine zusätzlichen externen
+  Abhängigkeiten. Zahlen und Datumswerte nutzen `tabular-nums`.
+- **Sidebar und Grundlayout:** Dunkle, abgerundete graphitfarbene Sidebar mit gruppierten
+  Navigationspunkten (Arbeit: Übersicht; Planung: Veranstaltungen, Termine, Aufgaben; Kontakte:
+  Kunden, Dienstleister), einheitlichen Icons (lucide), klar hervorgehobenem aktivem Menüpunkt und
+  hochwertigem Kleist-Event-Schriftzug. Die Struktur ist auf spätere Punkte (Verträge, Rechnungen)
+  vorbereitet, es wurden jedoch **keine** funktionslosen Navigationspunkte angelegt. Auf mobilen
+  Geräten ersetzt ein dunkles Drawer-Menü die Sidebar (öffnen/schließen per Button, Escape, Backdrop
+  und automatisch beim Seitenwechsel). Die Sidebar ist eine reine UI-Komponente; die Navigationsdaten
+  liegen in `components/navigation.ts`.
+- **Dashboard als zentraler Arbeitsplatz (`app/page.tsx`):** Persönliche Begrüßung, aktuelles Datum
+  und Schnellzugang „Neue Veranstaltung“; die vier bereits fachlich implementierten Kennzahlen
+  (Kunden, Aktive Veranstaltungen, Gesichertes Auftragsvolumen, Unverbindliches Potenzial) als
+  unterschiedlich große Pastellkarten. Die Berechnungslogik (`berechneDashboardKennzahlen`) bleibt
+  vollständig unverändert; es wurden **keine** Wachstumsraten, Umsätze, Gewinne oder Fortschrittswerte
+  erfunden.
+- **Dashboard – Aufgaben (F-006):** Die bestehende Aufgabenverwaltung ist direkt integriert
+  (`AufgabenListe` in der Variante `compact`): überfällige und heute fällige Aufgaben zuerst, mit
+  Veranstaltungszuordnung, Fälligkeit und direktem Abhaken über die vorhandenen Server Actions
+  (`erledigeAufgabe`/`oeffneAufgabe`). Es gibt **keine** zweite Aufgabenverwaltung und **keine**
+  duplizierte Statuslogik. Bei vielen Aufgaben greift eine Begrenzung auf die wichtigsten Einträge
+  plus Zugang zur vollständigen Übersicht („Alle Aufgaben“).
+- **Dashboard – Kalender und Tagesagenda (F-007):** Ein kompakter Mini-Monatskalender
+  (`components/mini-kalender.tsx`) nutzt ausschließlich die vorhandene Kalenderlogik
+  (`monatsRaster`, `verschiebeMonat`, `monatLabel`) und vorhandene Termin-/Veranstaltungsdaten.
+  Monatsnavigation, „Heute“ und Tagesauswahl mit Tagesagenda sind enthalten; Termine und
+  Veranstaltungsdaten bleiben optisch unterscheidbar. Es werden **keine** neuen Termindatensätze aus
+  Veranstaltungen erzeugt.
+- **Dashboard – Veranstaltungen und Warnungen:** Anstehende Veranstaltungen kompakt mit Name, Datum,
+  Kunde, Status, relevanten bestehenden Warnungen und Direktzugang zur Detailseite; die fachliche
+  Auswahl nutzt die bestehende Filterung (`waehleNaechsteVeranstaltungen`). Der Bereich „Hinweise“
+  zeigt ausschließlich vorhandene Warnsignale (Vendor-Cutoff, offene Dienstleisterbuchungen,
+  Budgetwarnungen, fehlende Anzahlung, Statuskonflikte), priorisiert und begrenzt, ohne das Dashboard
+  zu dominieren. Es wurden **keine** neuen Warnregeln erfunden.
+- **Veranstaltungsübersicht (`app/veranstaltungen/page.tsx`):** Moderne Projektkarten mit Name,
+  Kunde, Datum, Ort, Status, Budget, Buchungs-/Aufgabeninformationen und relevanten Warnungen. Der
+  Aufgabenfortschritt wird ausschließlich als „Aufgabenfortschritt“ bezeichnet; ein allgemeiner
+  Veranstaltungsfortschritt wird nicht erfunden.
+- **Veranstaltungsdetailseite (`app/veranstaltungen/[id]/page.tsx`):** Kompakte Kopfzeile mit
+  zentralen Informationen und Badges sowie Tabs (Übersicht, Buchungen, Aufgaben, Termine) über
+  `?tab=`. Wichtige Warnungen (z. B. „Keine Dienstleister erfasst“, Buchungsfrist, Anzahlungskonflikt)
+  bleiben **unabhängig vom Tab sichtbar** (immer sichtbarer Hinweisstreifen mit direktem Zugang zur
+  Buchungsfrist bzw. „Anfrage erfassen“). Alle bestehenden Informationen, Formulare und Aktionen
+  bleiben vollständig erreichbar; bestehende Redirects (z. B. nach dem Speichern einer Buchung) zeigen
+  auf den passenden Tab. Die Struktur ist auf spätere Vertrags-/Rechnungsbereiche vorbereitet, ohne
+  diese zu implementieren.
+- **Aufgaben- und Terminverwaltung:** Visuelle Überarbeitung der bestehenden Übersichten
+  (kompakte Zeilen/Karten, Checkboxen, klare Fälligkeitsanzeigen, Filter, dezente Statusfarben). Die
+  Statuslogik bleibt unverändert (nur offen/erledigt, kein „In Bearbeitung“/„In Prüfung“, kein Kanban).
+  Zeit-, Zeitzonen- und Sommerzeitlogik der Termine bleibt unverändert.
+- **Kunden, Dienstleister, Formulare, Tabellen:** Einheitliches Designsystem mit modernen Suchfeldern,
+  kompakten Filtern, dezenten Badges und konsistenten Bearbeitungsaktionen. Formulare mit Labels über
+  dem Feld, sichtbarem Fokus, Fehlermeldungen direkt am Feld; Tabellen mit kompakten Zeilen, dezenten
+  Trennlinien und rechtsbündigen Zahlen/Beträgen. Validierungslogik, Formularwerte-Erhalt und Schutz
+  vor Mehrfachübermittlung bleiben erhalten.
+- **Responsive Strategie:** Flüssige Grids (`grid-cols-12`/`sm:`/`lg:`), die Sidebar wird unter `lg`
+  durch das Drawer-Menü ersetzt. Geprüft bei 1440×900, 1280×800, 768×1024 und 390×844. Auf 1280×800
+  sind Kennzahlen, mehrere offene Aufgaben und der Kalender ohne Scrollen sichtbar.
+- **Wiederverwendbare Komponenten:** Zentrale UI-Bausteine in `components/ui.tsx`
+  (`StatCard`, `Card`/`CardHeader`, `PageHeader`, `PageTabs`, `Badge`, `EmptyState`, `ProgressBar`,
+  `Field`, `DetailItem`, `cn`) und die Navigation in `components/navigation.ts`. Es entstand **kein**
+  paralleles Designsystem; die vorhandenen zentralen Komponenten und Tokens wurden überarbeitet.
+- **Tests:** Alle 259 Vitest-Tests und die 8 bestehenden Playwright-Tests bleiben erfolgreich. Ergänzt
+  wurde `e2e/z-design.spec.ts` mit gezielten Browser-Tests für Dashboard-Kennzahlen, direktes Abhaken
+  auf dem Dashboard, Kalender-Navigation und Tagesauswahl, Tab-Navigation inkl. tabübergreifender
+  Warnungen, mobile Navigation, responsive Sidebar und Formular-Validierung. Bestehende Testselektoren
+  wurden nur dort angepasst, wo die visuelle Struktur dies erforderte (Detailseiten-Tabs); die
+  fachliche Aussagekraft der Tests blieb erhalten.
+- **Verbindliche Designgrundlage (ersetzt die Terrakotta-Richtung):** Diese Designsprache ist ab
+  DESIGN-01 die **aktuelle und verbindliche gestalterische Grundlage für alle weiteren Features
+  (F-008 bis F-011)** und für sämtliche künftigen Oberflächen. Sie **ersetzt** die bisherige
+  Terrakotta-/Fraunces-Richtung vollständig, **ohne** fachliche Anforderungen zu verändern. Neue
+  Seiten und Komponenten verwenden die zentralen Tokens und wiederverwendbaren Bausteine aus
+  `app/globals.css` und `components/ui.tsx`; es entsteht **kein** paralleles Designsystem. Die
+  Detailseite und die Sidebar sind strukturell auf die späteren Vertrags- und Rechnungsfunktionen
+  vorbereitet, ohne diese bereits umzusetzen.
 
 ## Weitere Entscheidungen
 

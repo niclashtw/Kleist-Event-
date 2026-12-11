@@ -1,31 +1,48 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { Plus } from "lucide-react";
+import { AlertTriangle, CalendarDays, MapPin, Plus, Users } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { Badge, Card, EmptyState, PageHeader } from "@/components/ui";
+import { Badge, Card, EmptyState, PageHeader, ProgressBar, cn } from "@/components/ui";
 import { VERANSTALTUNGSSTATUS, optionLabel, optionTone } from "@/lib/options";
 import { formatCents } from "@/lib/money";
 import { formatDate } from "@/lib/format";
-import { ladeVendorCutoffUebersichten } from "@/lib/cutoff";
-import { VendorCutoffBadge } from "@/components/vendor-cutoff-overview";
+import { berechneVendorCutoffUebersicht, cutoffStatusLabel, cutoffStatusTone } from "@/lib/cutoff";
+import { berechneBudget } from "@/lib/budget";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Veranstaltungen" };
 
 export default async function VeranstaltungenPage() {
+  const heute = new Date();
   const veranstaltungen = await prisma.veranstaltung.findMany({
     orderBy: [{ datum: "asc" }, { erstelltAm: "desc" }],
-    include: { kunde: true },
+    include: {
+      kunde: true,
+      buchungen: {
+        select: {
+          id: true,
+          status: true,
+          leistung: true,
+          geplantCent: true,
+          bestaetigtCent: true,
+          geaendertAm: true,
+          dienstleister: { select: { firma: true } },
+        },
+      },
+      aufgaben: { select: { erledigt: true } },
+      risikoakzeptanzen: {
+        select: { id: true, buchungId: true, begruendung: true, zeitpunkt: true, cutoffAm: true, zurueckgenommenAm: true },
+      },
+    },
   });
-  const cutoffs = await ladeVendorCutoffUebersichten(veranstaltungen.map((veranstaltung) => veranstaltung.id));
 
   return (
     <div>
       <PageHeader
         eyebrow="Planung"
         title="Veranstaltungen"
-        description="Alle Veranstaltungen mit Kunde, Termin, Ort und Status."
+        description="Alle Veranstaltungen mit Kunde, Termin, Status, Budget, Buchungen und Aufgaben."
         actions={
           <Link href="/veranstaltungen/neu" className="btn btn-primary">
             <Plus className="h-4 w-4" />
@@ -36,6 +53,7 @@ export default async function VeranstaltungenPage() {
 
       {veranstaltungen.length === 0 ? (
         <EmptyState
+          icon={CalendarDays}
           title="Noch keine Veranstaltungen"
           description="Erfassen Sie Ihre erste Veranstaltung und ordnen Sie sie einem Kunden zu."
           action={
@@ -46,51 +64,112 @@ export default async function VeranstaltungenPage() {
           }
         />
       ) : (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
-                  <th className="px-5 py-3 font-medium">Veranstaltung</th>
-                  <th className="px-5 py-3 font-medium">Kunde</th>
-                  <th className="px-5 py-3 font-medium">Datum</th>
-                  <th className="px-5 py-3 font-medium">Buchungsfrist</th>
-                  <th className="px-5 py-3 font-medium">Ort</th>
-                  <th className="px-5 py-3 font-medium">Status</th>
-                  <th className="px-5 py-3 text-right font-medium">Budget</th>
-                </tr>
-              </thead>
-              <tbody>
-                {veranstaltungen.map((veranstaltung) => (
-                  <tr key={veranstaltung.id} className="border-b border-line/70 transition last:border-0 hover:bg-surface-muted/50">
-                    <td className="px-5 py-3.5">
-                      <Link href={`/veranstaltungen/${veranstaltung.id}`} className="font-medium text-ink hover:text-accent-strong">
-                        {veranstaltung.bezeichnung}
-                      </Link>
-                      {veranstaltung.art ? <p className="text-xs text-muted">{veranstaltung.art}</p> : null}
-                    </td>
-                    <td className="px-5 py-3.5 text-ink-soft">{veranstaltung.kunde.name}</td>
-                    <td className="px-5 py-3.5 tabular-nums text-ink-soft">{formatDate(veranstaltung.datum)}</td>
-                    <td className="px-5 py-3.5">
-                      {cutoffs.get(veranstaltung.id) ? (
-                        <VendorCutoffBadge uebersicht={cutoffs.get(veranstaltung.id)!} />
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className="px-5 py-3.5 text-ink-soft">{veranstaltung.ort ?? "—"}</td>
-                    <td className="px-5 py-3.5">
-                      <Badge tone={optionTone(VERANSTALTUNGSSTATUS, veranstaltung.veranstaltungsstatus)}>
-                        {optionLabel(VERANSTALTUNGSSTATUS, veranstaltung.veranstaltungsstatus)}
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {veranstaltungen.map((veranstaltung) => {
+            const cutoff = berechneVendorCutoffUebersicht({
+              datum: veranstaltung.datum,
+              veranstaltungsstatus: veranstaltung.veranstaltungsstatus,
+              buchungen: veranstaltung.buchungen,
+              akzeptanzen: veranstaltung.risikoakzeptanzen,
+              heute,
+            });
+            const budget = berechneBudget(veranstaltung.budgetCent, veranstaltung.buchungen);
+            const aufgabenGesamt = veranstaltung.aufgaben.length;
+            const aufgabenErledigt = veranstaltung.aufgaben.filter((aufgabe) => aufgabe.erledigt).length;
+            const aufgabenProzent = aufgabenGesamt === 0 ? 0 : Math.round((aufgabenErledigt / aufgabenGesamt) * 100);
+            const offeneBuchungen = veranstaltung.buchungen.filter(
+              (buchung) => buchung.status === "ANGEFRAGT" || buchung.status === "ZUGESAGT",
+            ).length;
+            const warnung =
+              cutoff.warnungAktiv && (cutoff.status === "VORWARNUNG" || cutoff.status === "HEUTE" || cutoff.status === "UEBERSCHRITTEN");
+
+            return (
+              <Card key={veranstaltung.id} as="article" className="flex flex-col p-5 transition hover:border-line-strong">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <Link
+                      href={`/veranstaltungen/${veranstaltung.id}`}
+                      className="font-display text-base font-semibold tracking-tight text-ink hover:text-brand-strong"
+                    >
+                      {veranstaltung.bezeichnung}
+                    </Link>
+                    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
+                      <Users className="h-3 w-3" />
+                      {veranstaltung.kunde.name}
+                    </p>
+                  </div>
+                  <Badge tone={optionTone(VERANSTALTUNGSSTATUS, veranstaltung.veranstaltungsstatus)}>
+                    {optionLabel(VERANSTALTUNGSSTATUS, veranstaltung.veranstaltungsstatus)}
+                  </Badge>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-soft">
+                  <span className="flex items-center gap-1.5 tabular-nums">
+                    <CalendarDays className="h-3.5 w-3.5 text-muted" />
+                    {formatDate(veranstaltung.datum)}
+                  </span>
+                  {veranstaltung.ort ? (
+                    <span className="flex items-center gap-1.5">
+                      <MapPin className="h-3.5 w-3.5 text-muted" />
+                      {veranstaltung.ort}
+                    </span>
+                  ) : null}
+                </div>
+
+                {warnung || budget.status === "WARNUNG" || budget.status === "UEBERSCHRITTEN" ? (
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {warnung ? (
+                      <Badge tone={cutoffStatusTone(cutoff.status)}>
+                        <AlertTriangle className="h-3 w-3" />
+                        {cutoffStatusLabel(cutoff.status)}
                       </Badge>
-                    </td>
-                    <td className="px-5 py-3.5 text-right tabular-nums text-ink">{formatCents(veranstaltung.budgetCent)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
+                    ) : null}
+                    {budget.status === "UEBERSCHRITTEN" ? (
+                      <Badge tone="danger">
+                        <AlertTriangle className="h-3 w-3" />
+                        Budget überschritten
+                      </Badge>
+                    ) : budget.status === "WARNUNG" ? (
+                      <Badge tone="warning">
+                        <AlertTriangle className="h-3 w-3" />
+                        Budget fast ausgeschöpft
+                      </Badge>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                <div className="mt-auto grid grid-cols-3 gap-3 border-t border-line pt-4">
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Budget</p>
+                    <p className="mt-0.5 text-sm font-medium tabular-nums text-ink">{formatCents(veranstaltung.budgetCent)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Buchungen</p>
+                    <p className="mt-0.5 text-sm font-medium tabular-nums text-ink">
+                      {veranstaltung.buchungen.length}
+                      {offeneBuchungen > 0 ? <span className="text-muted"> · {offeneBuchungen} offen</span> : null}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Aufgaben</p>
+                    <p className="mt-0.5 text-sm font-medium tabular-nums text-ink">
+                      {aufgabenGesamt === 0 ? "—" : `${aufgabenErledigt}/${aufgabenGesamt}`}
+                    </p>
+                  </div>
+                </div>
+
+                {aufgabenGesamt > 0 ? (
+                  <div className="mt-3">
+                    <ProgressBar value={aufgabenProzent} tone={aufgabenProzent === 100 ? "ok" : "brand"} />
+                    <p className={cn("mt-1 text-[11px] text-muted")}>
+                      Aufgabenfortschritt: {aufgabenProzent} % (nur erfasste Aufgaben)
+                    </p>
+                  </div>
+                ) : null}
+              </Card>
+            );
+          })}
+        </div>
       )}
     </div>
   );
