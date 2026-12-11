@@ -1,6 +1,7 @@
 import {
   CalendarClock,
   CalendarDays,
+  FileSignature,
   LayoutDashboard,
   ListChecks,
   Truck,
@@ -37,7 +38,11 @@ export const navigationGroups: NavGroup[] = [
       { href: "/dienstleister", label: "Dienstleister", icon: Truck },
     ],
   },
-  // Vorbereitet fuer F-008/F-009 (Vertraege/Rechnungen) – bewusst noch ohne Eintraege.
+  {
+    label: "Verwaltung",
+    items: [{ href: "/vertraege", label: "Verträge", icon: FileSignature }],
+  },
+  // Vorbereitet fuer F-009 (Rechnungen) – bewusst noch ohne Eintrag.
 ];
 
 export const navigation: NavItem[] = navigationGroups.flatMap((group) => group.items);

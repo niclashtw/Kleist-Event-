@@ -53,6 +53,10 @@ playwright-report/
 blob-report/
 jspm_packages/
 
+# Hochgeladene Vertrags- und Nachtragsdokumente (F-008, lokaler Prototyp)
+storage/
+uploads/
+
 # Snowpack dependency directory (https://snowpack.dev/)
 web_modules/
 

@@ -543,6 +543,142 @@ F-001 bis F-011 und der Fertigstellungsstatus von F-001 bis F-007 bleiben erhalt
   Detailseite und die Sidebar sind strukturell auf die späteren Vertrags- und Rechnungsfunktionen
   vorbereitet, ohne diese bereits umzusetzen.
 
+## F-008 – Verträge, Nachträge und Stornobedingungen (11.12.2026)
+
+- **Vertragsmodell (nur Dienstleisterverträge):** Umgesetzt ist ausschließlich der
+  Dienstleistervertrag. Jeder `Vertrag` gehört zwingend zu genau einer `Buchung`
+  (`buchungId`, `onDelete: Restrict`). Eine Buchung kann mehrere Verträge besitzen (1:n).
+  Veranstaltung und Dienstleister werden **über die Buchung abgeleitet** und nicht am Vertrag
+  gespeichert – so gibt es keine redundanten, widersprüchlichen Zuordnungen. Kundenverträge sind
+  bewusst nicht Teil von F-008.
+- **Entität `Vertrag` (Attribute):** `bezeichnung`, `referenz` (optional), `status`,
+  `vertragsdatum` (optional), `unterzeichnungsdatum` (optional), `urspruenglichCent` (optional),
+  `beschreibung` (optional), `stornobedingungen` (Freitext, optional), `erstelltAm`, `geaendertAm`
+  sowie `ersetztDurchId`/`ersetztDurch`/`ersetzt` für die dokumentierte Ersetzung.
+- **Vertragsstatus (feste Liste, `lib/options.ts`):** `ENTWURF`, `UNTERSCHRIFT_AUSSTEHEND`,
+  `UNTERSCHRIEBEN`, `ERSETZT`. Der Vertragsstatus ist strikt vom Buchungsstatus, vom
+  Veranstaltungsstatus und vom Zahlungsstatus getrennt. `UNTERSCHRIEBEN` und `ERSETZT` gelten als
+  geschützte Status (Löschschutz). Ein hochgeladenes Dokument allein setzt den Vertrag **nicht** auf
+  „Unterzeichnet“ – die Unterzeichnung wird ausschließlich über das explizite Setzen von Status und
+  Unterzeichnungsdatum erfasst.
+- **Verbindliche Verknüpfung Vertrag ↔ Buchung:** Neue Feldreferenz `Buchung.bestaetigenderVertragId`
+  (optional, `onDelete: Restrict`). Wird eine Buchung bestätigt und existieren zu ihr Verträge, muss
+  serverseitig genau ein Vertrag als Bestätigungsgrundlage ausgewählt werden; geprüft werden: Vertrag
+  gehört zur Buchung, ist `UNTERSCHRIEBEN`, hat ein gültiges Unterzeichnungsdatum und besitzt eine
+  hinterlegte Vertragsunterlage. BR01 und BR03 werden weiterhin in der bestehenden
+  Buchungsbestätigung erzwungen. Ein PDF-Upload allein erzeugt **keine** verbindliche Buchung.
+- **Umgang mit Bestandsbuchungen (Grandfathering):** Bereits bestätigte Buchungen ohne Vertragsdatensatz
+  bleiben vollständig gültig. Die Pflicht zur Vertragsgrundlage greift nur, wenn zur Buchung Verträge
+  existieren. Für Bestandsbuchungen können Vertragsunterlagen **nachträglich** ergänzt werden, ohne
+  historische Daten zu erfinden (z. B. als Vertrag mit Status „Unterzeichnet“ und Unterzeichnungsdatum).
+- **Dokumente (`VertragDokument`):** Eigene Entität, die wahlweise einem `Vertrag` oder einem
+  `Nachtrag` zugeordnet ist (jeweils optionaler Fremdschlüssel, `onDelete: Restrict`; mindestens eine
+  Zuordnung ist per Serverregel verpflichtend). Unterstützt echten **PDF-Upload** und einen optionalen
+  **externen Verweis**. Dateien liegen lokal unter `storage/vertragsdokumente` (per `UPLOAD_DIR`
+  konfigurierbar), **außerhalb** des öffentlichen Verzeichnisses und außerhalb von Git.
+- **Upload-Sicherheit (`lib/upload.ts`):** Maximale Größe 10 MB, serverseitige Prüfung von Dateiendung,
+  MIME-Typ und **PDF-Signatur** (`%PDF-`), generierte interne Dateinamen, Originalname nur als sicher
+  bereinigter Anzeigetext, Schutz vor Pfadmanipulation, Schreiben über temporäre Datei + `rename`
+  (kein Teil-Dokument), kontrollierte Fehlerbehandlung und Löschen der Datei bei DB-Fehler. Externe
+  Verweise nur mit `http`/`https` und **ohne** serverseitigen Abruf. Bereitstellung ausschließlich über
+  den Route Handler `app/vertraege/dokumente/[id]/route.ts` (Inline-Anzeige für PDF, Redirect für
+  externe Verweise, `X-Content-Type-Options: nosniff`).
+- **Upload-Limit des Setups:** Das Next.js-Standardlimit für Server-Action-Bodies liegt bei 1 MB. Da
+  Vertragsdokumente bis 10 MB erlaubt sind, ist in `next.config.ts` `experimental.serverActions.bodySizeLimit`
+  auf `12mb` gesetzt. Ein Browser-Test lädt bewusst ein PDF **über 1 MB** hoch, um zu belegen, dass ein
+  gültiges PDF innerhalb des freigegebenen Limits tatsächlich gespeichert wird.
+- **Dateisystem und Datenbank ohne gemeinsame Transaktion (bewusst):** Es gibt keine atomare Kopplung
+  von Datei und DB. Deshalb: erst temporäre Datei schreiben, dann `rename` ins Ziel, dann DB-Eintrag;
+  scheitert der DB-Schreibvorgang, wird die Datei wieder entfernt. Beim Löschen werden erst die
+  DB-Verweise entfernt, danach die Dateien (keine verwaisten Dateien/Verweise).
+- **Nachträge (`Nachtrag`):** Eigene Entität je Vertrag (mehrere möglich). Attribute: `bezeichnung`,
+  `beschreibung`, `datum`, `aenderungCent` (positiv, negativ oder 0), `status`
+  (`UNVERBINDLICH`/`VERBINDLICH`), `bestaetigungsgrundlage`, `bestaetigtAm`, `stornobedingungen` sowie
+  Dokumente. Verbindliche Nachträge sind **unveränderlich**: sie werden nicht überschrieben oder
+  gelöscht; Korrekturen erfolgen über einen neuen, dokumentierten Nachtrag.
+- **Bestätigungsgrundlagen für Nachträge:** Auswahl zwischen `NACHTRAGSVERTRAG` und
+  `SCHRIFTLICHE_BESTAETIGUNG`. Eine rein mündliche Zusage ist nicht zulässig (serverseitig abgelehnt).
+  Für die **erstmalige** verbindliche Buchung bleibt die strengere Regel des beidseitig unterzeichneten
+  Vertrags bestehen; die schriftliche Bestätigung gilt nur für Nachträge zu einer bereits verbindlichen
+  Buchung.
+- **Finanzmodell (Delta-Ansatz, `lib/nachtraege.ts`):** Die ursprünglich bestätigten Buchungskosten
+  (`Buchung.bestaetigtCent`) bleiben unverändert erhalten. Ein Nachtrag speichert nur seine
+  **Änderung** (`aenderungCent`). Die aktuellen verbindlichen Buchungskosten sind
+  `bestaetigtCent + Summe der Deltas aller verbindlich bestätigten Nachträge`. So werden weder der
+  Grundwert noch ein einzelner Nachtrag doppelt gezählt, und Ersatzverträge oder mehrere Verträge
+  erzeugen keine zusätzlichen Verpflichtungen. Unverbindliche Nachträge erscheinen ausschließlich in
+  der Prognose. Negative effektive Buchungskosten werden bei der Bestätigung serverseitig abgelehnt.
+- **Zentrale Kostenberechnung:** Alle Budgetverbraucher (Veranstaltungsdetailseite, -übersicht,
+  Buchungsbestätigung, Budgetfreigaben, Dashboard-Warnungen) nutzen dieselbe effektive Berechnung
+  (`effektiveBuchungskostenCent` über `zuBuchungKosten`/`BUCHUNG_KOSTEN_SELECT`). Es gibt keine
+  unterschiedlichen Budgetwerte zwischen den Ansichten.
+- **Budgetfreigabe (BR03) und Nachträge:** Die bestehende Entität `BudgetFreigabe` wurde additiv um
+  `nachtragId` ergänzt; `buchungId` bleibt gesetzt. Bei einer **kostenerhöhenden** Nachtragsbestätigung
+  werden die aktuellen Kosten serverseitig neu berechnet, die Auswirkung angezeigt und – bei
+  Überschreitung des Budgets – eine **ausdrückliche** Freigabe verlangt (nie vorausgewählt).
+  Kostensenkende und neutrale Nachträge benötigen keine neue Freigabe. Nachtrag und Budgetfreigabe
+  werden in einer Transaktion gespeichert; wiederholte Bestätigungen sind idempotent. Die
+  Warnschwelle von 85 % und die ausdrückliche Freigabe über 100 % bleiben unverändert erhalten.
+- **BR01 und Nachträge:** Bei **zusätzlichen** finanziellen Verpflichtungen (positiver Änderungsbetrag)
+  wird die erforderliche Kundenanzahlung weiterhin geprüft. Kostensenkende Korrekturen werden nicht
+  durch eine fehlende Anzahlung blockiert.
+- **Nachträge zu bezahlten Buchungen:** Nachträge sind auch zu bereits bezahlten Buchungen erlaubt.
+  Der ursprünglich bezahlte Betrag bleibt nachvollziehbar, neue verbindliche Mehrkosten gelten **nicht**
+  automatisch als bezahlt, und Kostensenkungen erzeugen **keine** automatische Rückzahlung. Die
+  Vertragsdetailseite weist eine noch zu klärende Differenz aus („Der Zahlungsausgleich für diesen
+  Nachtrag ist noch zu klären.“). Die vollständige Rechnungs- und Zahlungsabwicklung folgt in einer
+  späteren Ausbaustufe.
+- **Stornobedingungen (kombiniert):** Freitext (`Vertrag.stornobedingungen`, `Nachtrag.stornobedingungen`)
+  plus strukturierte Stufen (`StornoStufe` mit `fristTage`, `gebuehrProzent` **oder** `gebuehrCent`,
+  `bezugsgroesse`, `beschreibung`, `reihenfolge`). Mehrere zeitabhängige Stufen pro Vertrag sind möglich.
+  Es gibt **keine** vorgegebenen Standardgebühren, keine automatische rechtliche Bewertung und keine
+  automatische Berechnung tatsächlich geschuldeter Gebühren. Vertragliche Stornofristen bleiben klar
+  vom Vendor-Cutoff (BR04) getrennt. Änderungen der Stornobedingungen nach der Unterzeichnung erfolgen
+  über Nachträge (Stufen unterzeichneter Verträge sind gesperrt).
+- **Zentrale Übersicht und Navigationspunkt:** Neuer Menüpunkt „Verträge“ (Gruppe „Verwaltung“).
+  Kompakte Übersicht mit Kennzahlen „Verträge gesamt“, „Unterzeichnet“, „Unterschrift ausstehend“ und
+  „Ohne Unterlagen“ (ausschließlich aus echten Daten), Suche (Bezeichnung/Referenz/Dienstleister/
+  Veranstaltung) sowie Status- und Veranstaltungsfilter. Keine erfundenen Finanzkennzahlen; der
+  Vertragswert wird nie als bezahlter Betrag, Umsatz oder Gewinn bezeichnet.
+- **Vertragsdetailseite:** Kopf mit Bezeichnung, Status und Kontext (Dienstleister, Veranstaltung),
+  Vertragsinformationen, getrennte Darstellung von **ursprünglichem Vertragswert**, **bestätigten
+  Nachträgen** und **aktuellem Vertragswert**, Dokumente, Nachträge, Stornobedingungen und Historie
+  (Erstellt/Geändert/Bestätigungsgrundlage). Bearbeiten/Ersetzen und Löschschutz sind integriert.
+- **Integration in Veranstaltung und Buchung:** Neuer Tab „Verträge“ auf der Veranstaltungsdetailseite
+  (lädt die Verträge über die Buchungen) und direkte Verlinkung aus der Buchungsübersicht. Der
+  Buchungsdialog erlaubt bei vorhandenen Verträgen die Auswahl des bestätigenden Vertrags. Keine
+  doppelten Formulare, keine redundanten Darstellungen; das Haupt-Dashboard wurde **nicht** erweitert.
+- **Historische und abgesagte Veranstaltungen:** Verträge, Nachträge, Dokumente und Stornobedingungen
+  bleiben nach Absage oder Durchführung vollständig erhalten. Eine Veranstaltungsabsage storniert
+  keinen Vertrag automatisch. Der eigentliche Stornierungsprozess folgt später.
+- **Löschschutz und Datenintegrität:** Unterzeichnete und ersetzte Verträge sowie verbindliche
+  Nachträge sind vor Löschung geschützt. Ein unverbindlicher Entwurf darf nur nach ausdrücklicher
+  Bestätigung gelöscht werden, einschließlich seiner ausschließlich ihm zugeordneten unverbindlichen
+  Dokumente, sofern keine geschützte Referenz besteht. Verträge mit Nachträgen und Dokumente, die als
+  Bestätigungsgrundlage dienen, sind geschützt. Buchungen und Veranstaltungen mit Verträgen können
+  nicht gelöscht werden. Zirkuläre Ersetzungen und Ersetzungen über unterschiedliche Buchungen hinweg
+  werden verhindert. Unterzeichnete Vertragsinhalte werden nie stillschweigend überschrieben.
+- **Datenmodelländerungen / Migration:** Additive Migration
+  `20261211093938_add_vertrag_nachtrag_storno` (neue Tabellen `Vertrag`, `StornoStufe`,
+  `VertragDokument`, `Nachtrag`; neue Spalten `Buchung.bestaetigenderVertragId` und
+  `BudgetFreigabe.nachtragId`). Bestehende Daten bleiben vollständig erhalten.
+- **Tests:** Ergänzt wurden `tests/vertraege-logik.test.ts`, `tests/upload.test.ts`,
+  `tests/vertraege-actions.test.ts`, `tests/nachtraege-actions.test.ts`, `tests/vertraege-datum.test.ts`
+  sowie der Browser-Ablauf `e2e/f-008.spec.ts`. Der Upload wird im Browser zusätzlich mit einem
+  **gültigen PDF knapp unter 10 MB** (wird gespeichert) und einem PDF über 10 MB (wird serverseitig
+  abgelehnt) geprüft; ein Unit-Test sichert die exakte Grenze (10 MB akzeptiert, 10 MB + 1 Byte
+  abgelehnt) ab. Die bisherigen 259 Vitest- und 16 Playwright-Tests bleiben erfolgreich. Stand nach
+  F-008: **312 Vitest-Tests** und **24 Playwright-Tests** erfolgreich, TypeScript-Check sauber,
+  Webpack-Produktions-Build erfolgreich.
+- **Lokaler Prototyp:** Die Anwendung besitzt weiterhin **keine** Authentifizierung und bleibt ein
+  lokaler Prototyp für ausschließlich fiktive Daten. Es werden keine echten Vertragsunterlagen
+  verwendet; es findet keine Übermittlung an externe KI-Dienste und keine OCR-/Signaturfunktion statt.
+- **Offene fachliche Fragen (nicht eigenmächtig entschieden):** (1) Ob für die **erstmalige**
+  verbindliche Buchung auch eine schriftliche Bestätigung genügen soll – bis zur Klärung gilt die
+  strengere Regel (beidseitig unterzeichneter Vertrag). (2) Ob Vertragswerte netto oder brutto zu
+  verstehen sind. (3) Der Zahlungsausgleich für Nachträge zu bezahlten Buchungen wird erst mit der
+  späteren Rechnungs-/Zahlungsverwaltung vollständig abgebildet.
+
 ## Weitere Entscheidungen
 
 Weitere fachliche und technische Entscheidungen werden während der Entwicklung mit Datum und Begründung ergänzt.

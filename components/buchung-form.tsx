@@ -27,6 +27,8 @@ export function BuchungForm({
   darfBestaetigen = false,
   sperrgrund,
   budget,
+  vertraege = [],
+  buchungId,
   submitLabel = "Anfrage speichern",
 }: {
   action: BuchungAction;
@@ -37,6 +39,8 @@ export function BuchungForm({
   darfBestaetigen?: boolean;
   sperrgrund?: string | null;
   budget?: BudgetKontext;
+  vertraege?: Array<{ id: string; bezeichnung: string; status: string }>;
+  buchungId?: string;
   submitLabel?: string;
 }) {
   const [state, formAction] = useActionState(action, initial);
@@ -61,6 +65,7 @@ export function BuchungForm({
   if ((darfBestaetigen || warBestaetigt) && BESTAETIGT_OPTION) statusOptionen.push(BESTAETIGT_OPTION);
 
   const zeigtBestaetigung = status === "BESTAETIGT" && !warBestaetigt;
+  const unterzeichneteVertraege = vertraege.filter((vertrag) => vertrag.status === "UNTERSCHRIEBEN");
 
   // Live-Vorschau der Budgetauswirkung einer verbindlichen Bestätigung.
   const bestaetigtCents = parseEuroToCents(bestaetigt);
@@ -198,6 +203,39 @@ export function BuchungForm({
               ))}
             </select>
           </Field>
+
+          {vertraege.length > 0 ? (
+            <Field
+              label="Unterzeichneter Vertrag als Grundlage"
+              htmlFor="bestaetigenderVertragId"
+              required
+              error={state.errors.bestaetigenderVertragId}
+              className="sm:col-span-2"
+              hint="Für diese Buchung sind Verträge hinterlegt. Wählen Sie den beidseitig unterzeichneten Vertrag mit hinterlegter Unterlage."
+            >
+              <select
+                id="bestaetigenderVertragId"
+                name="bestaetigenderVertragId"
+                className="select"
+                defaultValue={values.bestaetigenderVertragId ?? ""}
+              >
+                <option value="">Bitte wählen…</option>
+                {unterzeichneteVertraege.map((vertrag) => (
+                  <option key={vertrag.id} value={vertrag.id}>
+                    {vertrag.bezeichnung}
+                  </option>
+                ))}
+              </select>
+              {unterzeichneteVertraege.length === 0 ? (
+                <p className="mt-2 text-xs text-warn-ink">
+                  Es ist noch kein unterzeichneter Vertrag mit Unterlage hinterlegt.{" "}
+                  <a href={`/vertraege/neu?buchungId=${buchungId ?? ""}`} className="font-medium underline">
+                    Vertrag hinterlegen
+                  </a>
+                </p>
+              ) : null}
+            </Field>
+          ) : null}
 
           {budget ? (
             <div className="rounded-lg border border-line bg-surface/70 p-4 sm:col-span-2">

@@ -124,3 +124,45 @@ export function optionLabel(options: Option[], value: string | null | undefined)
 export function optionTone(options: Option[], value: string | null | undefined): BadgeTone {
   return findOption(options, value)?.tone ?? "neutral";
 }
+
+// --- F-008: Vertraege, Nachträge und Stornobedingungen ---
+
+// Vertragsstatus. Bewusst getrennt vom Buchungs-, Veranstaltungs- und Anzahlungsstatus.
+// Ein hochgeladenes Dokument erzeugt keinen Statuswechsel; UNTERSCHRIEBEN wird nur durch
+// eine ausdrueckliche Serveraktion gesetzt.
+export const VERTRAGSSTATUS: Option[] = [
+  { value: "ENTWURF", label: "Entwurf", tone: "neutral" },
+  { value: "UNTERSCHRIFT_AUSSTEHEND", label: "Unterschrift ausstehend", tone: "warning" },
+  { value: "UNTERSCHRIEBEN", label: "Unterzeichnet", tone: "success" },
+  { value: "ERSETZT", label: "Ersetzt", tone: "info" },
+];
+
+export function istGueltigerVertragsstatus(value: string | null | undefined): boolean {
+  return VERTRAGSSTATUS.some((option) => option.value === value);
+}
+
+// Vertragsstatus, die einen Vertrag vor Loeschung schuetzen.
+export const GESCHUETZTE_VERTRAGSSTATUS = ["UNTERSCHRIEBEN", "ERSETZT"] as const;
+
+// Nachtragsstatus. Unverbindliche Nachträge sind bearbeitbar/loeschbar; verbindliche sind
+// unveraenderlich und nur ueber einen neuen (dokumentierten) Nachtrag korrigierbar.
+export const NACHTRAGSTATUS: Option[] = [
+  { value: "UNVERBINDLICH", label: "Unverbindlich", tone: "neutral" },
+  { value: "VERBINDLICH", label: "Verbindlich", tone: "success" },
+];
+
+export function istGueltigerNachtragsstatus(value: string | null | undefined): boolean {
+  return NACHTRAGSTATUS.some((option) => option.value === value);
+}
+
+// Bestaetigungsgrundlagen fuer verbindliche Nachträge (BR02). Bei Aenderungen sind laut SPEC
+// ein Nachtragsvertrag oder eine schriftliche Bestaetigung moeglich; eine muendliche Zusage
+// reicht nicht. Fuer die erstmalige Buchung gilt weiterhin der beidseitig unterzeichnete Vertrag.
+export const NACHTRAG_GRUNDLAGEN: Option[] = [
+  { value: "NACHTRAGSVERTRAG", label: "Nachtragsvertrag", tone: "info" },
+  { value: "SCHRIFTLICHE_BESTAETIGUNG", label: "Schriftliche Bestätigung", tone: "info" },
+];
+
+export function istNachtragsgrundlageErlaubt(value: string | null | undefined): boolean {
+  return NACHTRAG_GRUNDLAGEN.some((option) => option.value === value);
+}

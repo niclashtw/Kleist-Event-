@@ -1,5 +1,10 @@
 import { prisma } from "./prisma";
 import type { Prisma } from "./generated/prisma/client";
+import {
+  effektiveBuchungskostenCent,
+  summeUnverbindlicheNachtraegeCent,
+  type NachtragKosten,
+} from "./nachtraege";
 
 /**
  * Fachlogik zur Budgetueberwachung (BR03).
@@ -25,6 +30,9 @@ export type BuchungKosten = {
   status: string;
   geplantCent: number | null;
   bestaetigtCent: number | null;
+  // Verbindliche und unverbindliche Nachträge der Verträge dieser Buchung (F-008).
+  // Fehlt das Feld, verhalten sich die Berechnungen wie bisher.
+  nachtraege?: NachtragKosten[];
 };
 
 export type BudgetStatus = "KEIN_BUDGET" | "GRUEN" | "WARNUNG" | "UEBERSCHRITTEN";
@@ -71,6 +79,26 @@ export function istGueltigesBudget(budgetCent: number | null | undefined): budge
   return typeof budgetCent === "number" && Number.isFinite(budgetCent) && budgetCent > 0;
 }
 
+/**
+ * Wandelt eine Buchung mit ihren Vertraegen/Nachtraegen in die Kostenstruktur der Budgetlogik um.
+ * So verwenden alle Ansichten dieselbe effektive Kostenbasis (Grundwert + verbindliche Deltas).
+ */
+export function zuBuchungKosten(buchung: {
+  id: string;
+  status: string;
+  geplantCent: number | null;
+  bestaetigtCent: number | null;
+  vertraege?: Array<{ nachtraege: NachtragKosten[] }>;
+}): BuchungKosten {
+  return {
+    id: buchung.id,
+    status: buchung.status,
+    geplantCent: buchung.geplantCent,
+    bestaetigtCent: buchung.bestaetigtCent,
+    nachtraege: (buchung.vertraege ?? []).flatMap((vertrag) => vertrag.nachtraege),
+  };
+}
+
 /** Leitet aus Budget und Buchungen die vollstaendige Budgetuebersicht ab. */
 export function berechneBudget(
   budgetCent: number | null | undefined,
@@ -82,13 +110,18 @@ export function berechneBudget(
   );
   const verbindlichCent = summe(
     buchungen.filter((buchung) => istStatusIn(buchung.status, VERBINDLICHE_KOSTEN_STATUS)),
-    (buchung) => buchung.bestaetigtCent,
+    (buchung) => effektiveBuchungskostenCent(buchung.bestaetigtCent, buchung.nachtraege),
   );
   const bezahltCent = summe(
     buchungen.filter((buchung) => istStatusIn(buchung.status, BEZAHLTE_KOSTEN_STATUS)),
     (buchung) => buchung.bestaetigtCent,
   );
-  const prognoseCent = geplantCent + verbindlichCent;
+  // Unverbindliche Nachträge erscheinen ausschliesslich in der Prognose.
+  const prognoseNachtraegeCent = summe(
+    buchungen.filter((buchung) => istStatusIn(buchung.status, VERBINDLICHE_KOSTEN_STATUS)),
+    (buchung) => summeUnverbindlicheNachtraegeCent(buchung.nachtraege),
+  );
+  const prognoseCent = geplantCent + verbindlichCent + prognoseNachtraegeCent;
 
   const budget = budgetCent ?? null;
 
@@ -156,7 +189,14 @@ export function zeigtPrognoseUeberschreitung(uebersicht: BudgetUebersicht): bool
   return uebersicht.prognoseUeberschreitungCent > 0 && uebersicht.geplantCent > 0;
 }
 
-const BUCHUNG_KOSTEN_SELECT = { id: true, status: true, geplantCent: true, bestaetigtCent: true } as const;
+const BUCHUNG_KOSTEN_SELECT = {
+  id: true,
+  status: true,
+  geplantCent: true,
+  bestaetigtCent: true,
+  // Nachträge werden über die Verträge der Buchung geladen (F-008).
+  vertraege: { select: { nachtraege: { select: { aenderungCent: true, status: true } } } },
+} as const;
 
 /**
  * Laedt die Budgetuebersicht einer Veranstaltung. `ausserBuchungId` blendet eine Buchung aus,
@@ -173,10 +213,18 @@ export async function ladeBudgetuebersicht(
     where: { id: veranstaltungId },
     select: { budgetCent: true },
   });
-  const buchungen = await client.buchung.findMany({
+  const buchungenRoh = await client.buchung.findMany({
     where: { veranstaltungId, ...(opts.ausserBuchungId ? { id: { not: opts.ausserBuchungId } } : {}) },
     select: BUCHUNG_KOSTEN_SELECT,
   });
+
+  const buchungen: BuchungKosten[] = buchungenRoh.map((buchung) => ({
+    id: buchung.id,
+    status: buchung.status,
+    geplantCent: buchung.geplantCent,
+    bestaetigtCent: buchung.bestaetigtCent,
+    nachtraege: buchung.vertraege.flatMap((vertrag) => vertrag.nachtraege),
+  }));
 
   return berechneBudget(veranstaltung?.budgetCent ?? null, buchungen);
 }

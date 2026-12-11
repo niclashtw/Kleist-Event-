@@ -18,7 +18,7 @@ import { VERANSTALTUNGSSTATUS, optionLabel, optionTone, type BadgeTone } from "@
 import { formatCents } from "@/lib/money";
 import { formatDate, germanToday, toDateInput } from "@/lib/format";
 import { berechneVendorCutoffUebersicht, cutoffStatusLabel } from "@/lib/cutoff";
-import { berechneBudget } from "@/lib/budget";
+import { berechneBudget, zuBuchungKosten } from "@/lib/budget";
 import { berechneAnzahlung, summeAnzahlungenCent } from "@/lib/anzahlung";
 import {
   berechneDashboardKennzahlen,
@@ -77,6 +77,7 @@ export default async function UebersichtPage({
             bestaetigtCent: true,
             geaendertAm: true,
             dienstleister: { select: { firma: true } },
+            vertraege: { select: { nachtraege: { select: { aenderungCent: true, status: true } } } },
           },
         },
         anzahlungen: { select: { betragCent: true, eingangAm: true } },
@@ -143,7 +144,7 @@ export default async function UebersichtPage({
         rang: RANG[cutoff.status === "VORWARNUNG" ? "warning" : "danger"],
       });
     }
-    const budget = berechneBudget(veranstaltung.budgetCent, veranstaltung.buchungen);
+    const budget = berechneBudget(veranstaltung.budgetCent, veranstaltung.buchungen.map(zuBuchungKosten));
     if (budget.status === "UEBERSCHRITTEN" || budget.status === "WARNUNG") {
       warnungen.push({
         tone: budget.status === "UEBERSCHRITTEN" ? "danger" : "warning",

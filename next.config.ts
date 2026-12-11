@@ -7,6 +7,12 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["better-sqlite3", "@prisma/adapter-better-sqlite3"],
   experimental: {
     agentUpgrade: false,
+    // Vertragsdokumente werden als PDF (max. 10 MB) ueber eine Server Action hochgeladen.
+    // Das Standardlimit fuer Server-Action-Bodies liegt bei 1 MB; es wird hier auf 12 MB
+    // angehoben, damit ein gueltiges PDF bis 10 MB tatsaechlich hochgeladen werden kann.
+    serverActions: {
+      bodySizeLimit: "12mb",
+    },
   },
 };
 

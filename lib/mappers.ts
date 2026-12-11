@@ -86,6 +86,7 @@ export function buchungToFormState(buchung: {
   geplantCent: number | null;
   bestaetigtCent: number | null;
   bestaetigungsgrundlage: string | null;
+  bestaetigenderVertragId?: string | null;
   status: string;
   dienstleisterId: string;
   veranstaltungId: string;
@@ -97,6 +98,7 @@ export function buchungToFormState(buchung: {
       geplant: centsToInput(buchung.geplantCent),
       bestaetigt: centsToInput(buchung.bestaetigtCent),
       bestaetigungsgrundlage: buchung.bestaetigungsgrundlage ?? "",
+      bestaetigenderVertragId: buchung.bestaetigenderVertragId ?? "",
       status: buchung.status,
       dienstleisterId: buchung.dienstleisterId,
       veranstaltungId: buchung.veranstaltungId,

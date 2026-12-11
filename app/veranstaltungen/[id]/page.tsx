@@ -29,11 +29,13 @@ import {
 import { formatCents } from "@/lib/money";
 import { formatDate, formatDateTime, istZukunftsDatum } from "@/lib/format";
 import { berechneAnzahlung, summeAnzahlungenCent } from "@/lib/anzahlung";
-import { berechneBudget } from "@/lib/budget";
+import { berechneBudget, zuBuchungKosten } from "@/lib/budget";
+import { effektiveBuchungskostenCent } from "@/lib/nachtraege";
 import { berechneVendorCutoffUebersicht, cutoffStatusLabel } from "@/lib/cutoff";
 import { VendorCutoffOverview } from "@/components/vendor-cutoff-overview";
 import { AufgabenDetailBereich } from "@/components/aufgaben-detail-bereich";
 import { TermineDetailBereich } from "@/components/termine-detail-bereich";
+import { VertraegeDetailBereich } from "@/components/vertraege-detail-bereich";
 import { findeUeberschneidungen, ladeAlleTermine } from "@/lib/termine";
 import { istAktiveAufgabenVeranstaltung } from "@/lib/aufgaben";
 
@@ -58,6 +60,7 @@ const CUTOFF_HINWEIS: Partial<Record<string, string>> = {
 const TABS = [
   { key: "uebersicht", label: "Übersicht" },
   { key: "buchungen", label: "Buchungen" },
+  { key: "vertraege", label: "Verträge" },
   { key: "aufgaben", label: "Aufgaben" },
   { key: "termine", label: "Termine" },
 ] as const;
@@ -80,7 +83,10 @@ export default async function VeranstaltungDetailPage({
       kunde: true,
       buchungen: {
         orderBy: { erstelltAm: "desc" },
-        include: { dienstleister: { select: { id: true, firma: true } } },
+        include: {
+          dienstleister: { select: { id: true, firma: true } },
+          vertraege: { select: { nachtraege: { select: { aenderungCent: true, status: true } } } },
+        },
       },
       anzahlungen: { orderBy: [{ eingangAm: "asc" }, { erstelltAm: "asc" }] },
       anzahlungEreignisse: { orderBy: { zeitpunkt: "desc" }, take: 12 },
@@ -111,7 +117,7 @@ export default async function VeranstaltungDetailPage({
     (summe, anzahlung) => (istZukunftsDatum(anzahlung.eingangAm, heute) ? summe + anzahlung.betragCent : summe),
     0,
   );
-  const budget = berechneBudget(veranstaltung.budgetCent, veranstaltung.buchungen);
+  const budget = berechneBudget(veranstaltung.budgetCent, veranstaltung.buchungen.map(zuBuchungKosten));
   const cutoffUebersicht = berechneVendorCutoffUebersicht({
     datum: veranstaltung.datum,
     veranstaltungsstatus: veranstaltung.veranstaltungsstatus,
@@ -210,6 +216,16 @@ export default async function VeranstaltungDetailPage({
         <div className="mb-6 flex items-start gap-3 rounded-xl border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-ink">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <p>Die Veranstaltung konnte nicht gelöscht werden. Bitte versuchen Sie es erneut.</p>
+        </div>
+      ) : null}
+
+      {fehler === "vertraege" ? (
+        <div className="mb-6 flex items-start gap-3 rounded-xl border border-warn-line bg-warn-soft px-4 py-3 text-sm text-warn-ink">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            Diese Buchung hat zugehörige Verträge und kann deshalb nicht gelöscht werden. Bitte entfernen Sie zuerst die
+            zugehörigen Verträge.
+          </p>
         </div>
       ) : null}
 
@@ -616,7 +632,14 @@ export default async function VeranstaltungDetailPage({
                           {formatCents(buchung.geplantCent)}
                         </td>
                         <td className="px-5 py-3.5 text-right tabular-nums text-ink">
-                          {buchung.status === "BESTAETIGT" ? formatCents(buchung.bestaetigtCent) : "—"}
+                          {buchung.status === "BESTAETIGT"
+                            ? formatCents(
+                                effektiveBuchungskostenCent(
+                                  buchung.bestaetigtCent,
+                                  buchung.vertraege.flatMap((vertrag) => vertrag.nachtraege),
+                                ),
+                              )
+                            : "—"}
                         </td>
                         <td className="px-5 py-3.5 text-right">
                           <Link
@@ -654,6 +677,8 @@ export default async function VeranstaltungDetailPage({
           ueberschneidungen={ueberschneidungen}
         />
       ) : null}
+
+      {tab === "vertraege" ? <VertraegeDetailBereich veranstaltungId={veranstaltung.id} /> : null}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, History } from "lucide-react";
+import { ArrowLeft, FileSignature, History, Plus } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { Badge, Card, CardHeader, PageHeader } from "@/components/ui";
 import { DeleteButton } from "@/components/delete-button";
@@ -22,6 +22,7 @@ export default async function BuchungBearbeitenPage({ params }: { params: Promis
       include: {
         veranstaltung: { select: { id: true, bezeichnung: true } },
         statusHistorie: { orderBy: { zeitpunkt: "asc" } },
+        vertraege: { select: { id: true, bezeichnung: true, status: true }, orderBy: { erstelltAm: "desc" } },
       },
     }),
     prisma.dienstleister.findMany({ orderBy: { firma: "asc" }, select: { id: true, firma: true } }),
@@ -64,8 +65,41 @@ export default async function BuchungBearbeitenPage({ params }: { params: Promis
             darfBestaetigen={uebersicht.freigegeben}
             sperrgrund={uebersicht.sperrgrund}
             budget={{ budgetCent: budget.budgetCent, verbindlichCent: budget.verbindlichCent }}
+            vertraege={buchung.vertraege}
+            buchungId={buchung.id}
             submitLabel="Änderungen speichern"
           />
+        </Card>
+
+        <Card className="lg:col-span-1">
+          <CardHeader
+            title={
+              <span className="flex items-center gap-2">
+                <FileSignature className="h-4 w-4 text-muted" />
+                Verträge dieser Buchung
+              </span>
+            }
+            description="Dienstleisterverträge und Nachträge."
+            actions={
+              <Link href={`/vertraege/neu?buchungId=${buchung.id}`} className="btn btn-ghost px-2.5 py-1.5 text-xs">
+                <Plus className="h-3.5 w-3.5" />
+                Anlegen
+              </Link>
+            }
+          />
+          {buchung.vertraege.length === 0 ? (
+            <p className="px-5 py-4 text-sm text-ink-soft">Noch kein Vertrag hinterlegt.</p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {buchung.vertraege.map((vertrag) => (
+                <li key={vertrag.id} className="px-5 py-3.5">
+                  <Link href={`/vertraege/${vertrag.id}`} className="text-sm font-medium text-ink hover:text-brand-strong">
+                    {vertrag.bezeichnung}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
 
         <Card className="lg:col-span-1">

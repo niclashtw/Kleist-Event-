@@ -146,6 +146,11 @@ model Buchung {
   statusHistorie        BuchungStatusEreignis[]
   budgetFreigaben       BudgetFreigabe[]
   risikoakzeptanzen     Risikoakzeptanz[]
+  vertraege             Vertrag[]              @relation("BuchungVertraege")
+  // Der Vertrag, der als Bestaetigungsgrundlage fuer diese verbindliche Buchung diente (BR02).
+  // Optional; bei Bestandsbuchungen ohne Vertragsdatensatz bleibt das Feld leer.
+  bestaetigenderVertragId String?
+  bestaetigenderVertrag Vertrag?               @relation("BestaetigenderVertrag", fields: [bestaetigenderVertragId], references: [id], onDelete: Restrict)
 
   @@index([veranstaltungId])
   @@index([dienstleisterId])
@@ -214,9 +219,14 @@ model BudgetFreigabe {
   zeitpunkt             DateTime @default(now())
   veranstaltung         Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Cascade)
   buchung               Buchung      @relation(fields: [buchungId], references: [id], onDelete: Cascade)
+  // Optional: bei einer Freigabe, die durch einen verbindlichen Nachtrag ausgeloest wurde,
+  // verweist nachtragId auf den konkreten Nachtrag (F-008). Die buchungId bleibt gesetzt.
+  nachtragId            String?
+  nachtrag              Nachtrag?    @relation(fields: [nachtragId], references: [id], onDelete: Cascade)
 
   @@index([veranstaltungId])
   @@index([buchungId])
+  @@index([nachtragId])
 }
 
 // Risikoakzeptanz: bewusste Entscheidung von Sabine, eine offene (unverbindliche) Buchung
@@ -238,4 +248,99 @@ model Risikoakzeptanz {
 
   @@index([veranstaltungId])
   @@index([buchungId])
+}
+
+// Vertrag: Dienstleistervertrag zu genau einer Buchung (SPEC: Buchung 1:n Vertrag, F-008).
+// Der Vertragswert (urspruenglichCent) ist rein informativ; die massgebliche finanzielle
+// Grundlage bleibt Buchung.bestaetigtCent (verhindert doppelte Addition von Vertragswerten).
+// status: ENTWURF | UNTERSCHRIFT_AUSSTEHEND | UNTERSCHRIEBEN | ERSETZT.
+// Ersetzungen laufen ueber ersetztDurchId (Selbstbeziehung, 1:1) und werden serverseitig
+// auf Zyklen geprueft. Unterzeichnete Vertraege sind vor Loeschung geschuetzt.
+model Vertrag {
+  id                   String           @id @default(cuid())
+  bezeichnung          String
+  referenz             String?
+  status               String           @default("ENTWURF")
+  vertragsdatum        DateTime?
+  unterzeichnungsdatum DateTime?
+  urspruenglichCent    Int?
+  beschreibung         String?
+  stornobedingungen    String?
+  erstelltAm           DateTime         @default(now())
+  geaendertAm          DateTime         @updatedAt
+  buchungId            String
+  buchung              Buchung          @relation("BuchungVertraege", fields: [buchungId], references: [id], onDelete: Restrict)
+  bestaetigtBuchungen  Buchung[]        @relation("BestaetigenderVertrag")
+  ersetztDurchId       String?          @unique
+  ersetztDurch         Vertrag?         @relation("VertragErsetzung", fields: [ersetztDurchId], references: [id], onDelete: SetNull)
+  ersetzt              Vertrag?         @relation("VertragErsetzung")
+  dokumente            VertragDokument[]
+  nachtraege           Nachtrag[]
+  stornoStufen         StornoStufe[]
+
+  @@index([buchungId])
+}
+
+// StornoStufe: eine zeitabhaengige vertragliche Stornostufe (F-008). Mehrere Stufen je
+// Vertrag moeglich. Es werden ausschliesslich vereinbarte Bedingungen dokumentiert; es findet
+// keine automatische Berechnung oder rechtliche Bewertung statt. Klar getrennt vom Vendor-Cutoff (BR04).
+model StornoStufe {
+  id            String   @id @default(cuid())
+  vertragId     String
+  bezeichnung   String?
+  fristTage     Int?
+  gebuehrProzent Int?
+  gebuehrCent   Int?
+  bezugsgroesse String?
+  beschreibung  String?
+  reihenfolge   Int      @default(0)
+  erstelltAm    DateTime @default(now())
+  vertrag       Vertrag  @relation(fields: [vertragId], references: [id], onDelete: Restrict)
+
+  @@index([vertragId])
+}
+
+// VertragDokument: hochgeladene Datei (PDF) oder externer Verweis. Genau eines von vertragId
+// und nachtragId ist gesetzt (Serverregel). speicherPfad ist ein generierter interner Pfad;
+// dateiname dient nur als sicher behandelter Anzeigetext.
+model VertragDokument {
+  id              String   @id @default(cuid())
+  vertragId       String?
+  nachtragId      String?
+  dateiname       String
+  mimeTyp         String
+  groesseBytes    Int      @default(0)
+  speicherPfad    String?
+  externerVerweis String?
+  sha256          String?
+  erstelltAm      DateTime @default(now())
+  vertrag         Vertrag? @relation(fields: [vertragId], references: [id], onDelete: Restrict)
+  nachtrag        Nachtrag? @relation(fields: [nachtragId], references: [id], onDelete: Restrict)
+
+  @@index([vertragId])
+  @@index([nachtragId])
+}
+
+// Nachtrag: Aenderung eines Vertrags (F-008). aenderungCent ist die finanzielle Aenderung
+// (positiv, negativ oder 0) und wird nur als Delta gespeichert, nie als Gesamtwert. Bestaetigte
+// Nachträge sind unveraenderlich; Korrekturen erfolgen ueber neue Nachträge.
+// status: UNVERBINDLICH | VERBINDLICH.
+model Nachtrag {
+  id                     String   @id @default(cuid())
+  vertragId              String
+  bezeichnung            String
+  beschreibung           String?
+  datum                  DateTime?
+  aenderungCent          Int      @default(0)
+  status                 String   @default("UNVERBINDLICH")
+  bestaetigungsgrundlage String?
+  bestaetigtAm           DateTime?
+  stornobedingungen      String?
+  erstelltAm             DateTime @default(now())
+  geaendertAm            DateTime @updatedAt
+  vertrag                Vertrag  @relation(fields: [vertragId], references: [id], onDelete: Restrict)
+  dokumente              VertragDokument[]
+  budgetFreigaben        BudgetFreigabe[]
+
+  @@index([vertragId])
 }

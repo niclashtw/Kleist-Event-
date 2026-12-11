@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/lib/generated/prisma/client";
 import { read, type FormState } from "@/lib/forms";
 import { parseEuroToCents } from "@/lib/money";
 import { hasErrors, validateBuchung, validateRisikoakzeptanz } from "@/lib/validation";
@@ -31,9 +32,45 @@ function readBuchung(formData: FormData): Record<string, string> {
     status: read(formData, "status") || "ANGEFRAGT",
     bestaetigt: read(formData, "bestaetigt"),
     bestaetigungsgrundlage: read(formData, "bestaetigungsgrundlage"),
+    bestaetigenderVertragId: read(formData, "bestaetigenderVertragId"),
     freigabe: read(formData, "freigabe"),
     freigabeBegruendung: read(formData, "freigabeBegruendung"),
   };
+}
+
+/**
+ * Prueft den als Bestaetigungsgrundlage gewaehlten Vertrag (F-008): Er muss zur Buchung gehoeren,
+ * beidseitig unterzeichnet sein, ein gueltiges Unterzeichnungsdatum haben und eine Vertragsunterlage
+ * besitzen. Ein PDF-Upload allein erzeugt keine verbindliche Buchung.
+ */
+async function pruefeBestaetigendenVertrag(
+  tx: Prisma.TransactionClient,
+  buchungId: string,
+  vertragId: string,
+): Promise<{ ok: true; vertragId: string } | { ok: false; fehler: string }> {
+  const vertrag = await tx.vertrag.findUnique({
+    where: { id: vertragId },
+    select: {
+      id: true,
+      buchungId: true,
+      status: true,
+      unterzeichnungsdatum: true,
+      dokumente: { select: { id: true } },
+    },
+  });
+  if (!vertrag || vertrag.buchungId !== buchungId) {
+    return { ok: false, fehler: "Der gewählte Vertrag gehört nicht zu dieser Buchung." };
+  }
+  if (vertrag.status !== "UNTERSCHRIEBEN") {
+    return { ok: false, fehler: "Der Vertrag muss beidseitig unterzeichnet sein." };
+  }
+  if (!vertrag.unterzeichnungsdatum) {
+    return { ok: false, fehler: "Für den Vertrag fehlt das Unterzeichnungsdatum." };
+  }
+  if (vertrag.dokumente.length === 0) {
+    return { ok: false, fehler: "Bitte zuerst die Vertragsunterlage hinterlegen oder referenzieren." };
+  }
+  return { ok: true, vertragId: vertrag.id };
 }
 
 function geplantCent(geplant: string): number | null {
@@ -206,6 +243,23 @@ export async function updateBuchung(id: string, _prev: FormState, formData: Form
           );
         }
 
+        // F-008/BR02: Bestehen fuer die Buchung Vertraege, muss ein unterzeichneter Vertrag mit
+        // Unterlage als Bestaetigungsgrundlage ausgewaehlt werden. Bestandsbuchungen ohne Vertrag
+        // behalten die bisherige Grundlage (Grandfathering).
+        const anzahlVertraege = await tx.vertrag.count({ where: { buchungId: aktuell.id } });
+        let bestaetigenderVertragId: string | null = null;
+        if (anzahlVertraege > 0) {
+          if (!values.bestaetigenderVertragId) {
+            throw new BuchungFehler(
+              "bestaetigenderVertragId",
+              "Bitte den unterzeichneten Vertrag als Bestätigungsgrundlage auswählen.",
+            );
+          }
+          const pruefung = await pruefeBestaetigendenVertrag(tx, aktuell.id, values.bestaetigenderVertragId);
+          if (!pruefung.ok) throw new BuchungFehler("bestaetigenderVertragId", pruefung.fehler);
+          bestaetigenderVertragId = pruefung.vertragId;
+        }
+
         await tx.buchung.update({
           where: { id },
           data: {
@@ -216,6 +270,7 @@ export async function updateBuchung(id: string, _prev: FormState, formData: Form
             bestaetigtCent,
             bestaetigungsgrundlage,
             bestaetigtAm,
+            bestaetigenderVertragId,
           },
         });
 
@@ -276,8 +331,22 @@ export async function updateBuchung(id: string, _prev: FormState, formData: Form
 
 export async function deleteBuchung(formData: FormData): Promise<void> {
   const id = read(formData, "id");
-  const buchung = await prisma.buchung.findUnique({ where: { id } });
+  const buchung = await prisma.buchung.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      veranstaltungId: true,
+      dienstleisterId: true,
+      _count: { select: { vertraege: true } },
+    },
+  });
   if (!buchung) redirect("/veranstaltungen");
+
+  // F-008: Eine Buchung mit zugehoerigen Vertraegen darf nicht versehentlich geloescht werden
+  // (onDelete: Restrict). Die Vertraege muessen zuerst entfernt werden.
+  if (buchung._count.vertraege > 0) {
+    redirect(`/veranstaltungen/${buchung.veranstaltungId}?tab=buchungen&fehler=vertraege`);
+  }
 
   await prisma.buchung.delete({ where: { id } });
 

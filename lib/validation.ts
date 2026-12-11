@@ -14,6 +14,7 @@ import {
   BUCHUNGSSTATUS,
   KUNDENTYPEN,
   VERANSTALTUNGSSTATUS,
+  istGueltigerVertragsstatus,
 } from "./options";
 import type { Errors } from "./forms";
 
@@ -367,4 +368,181 @@ function uhrzeitExistiert(datum: Date, minuten: number, tagesversatz = 0): boole
     Math.floor(minuten / 60),
     minuten % 60,
   ).ok;
+}
+
+// --- F-008: Vertraege, Nachträge und Stornostufen ---
+
+export const VERTRAG_BEZEICHNUNG_MAX = 200;
+export const VERTRAG_REFERENZ_MAX = 120;
+export const VERTRAG_BESCHREIBUNG_MAX = 4000;
+export const VERTRAG_STORNO_MAX = 4000;
+
+export type VertragInput = {
+  bezeichnung: string;
+  referenz: string;
+  status: string;
+  vertragsdatum: string;
+  unterzeichnungsdatum: string;
+  urspruenglich: string;
+  beschreibung: string;
+  stornobedingungen: string;
+  buchungId: string;
+};
+
+/**
+ * Validiert einen Vertrag. Bezeichnung und Buchung sind Pflicht. Bei Status "Unterzeichnet"
+ * ist ein gueltiges Unterzeichnungsdatum erforderlich; der Statuswechsel zu "Unterzeichnet"
+ * ist damit stets ein bewusster, dokumentierter Vorgang.
+ */
+export function validateVertrag(input: VertragInput): Errors {
+  const errors: Errors = {};
+
+  const bezeichnung = input.bezeichnung.trim();
+  if (!bezeichnung) {
+    errors.bezeichnung = "Bitte eine Vertragsbezeichnung angeben.";
+  } else if (bezeichnung.length > VERTRAG_BEZEICHNUNG_MAX) {
+    errors.bezeichnung = `Die Bezeichnung darf höchstens ${VERTRAG_BEZEICHNUNG_MAX} Zeichen enthalten.`;
+  }
+
+  if (input.referenz.trim().length > VERTRAG_REFERENZ_MAX) {
+    errors.referenz = `Die Referenz darf höchstens ${VERTRAG_REFERENZ_MAX} Zeichen enthalten.`;
+  }
+
+  if (input.beschreibung.trim().length > VERTRAG_BESCHREIBUNG_MAX) {
+    errors.beschreibung = `Die Beschreibung darf höchstens ${VERTRAG_BESCHREIBUNG_MAX} Zeichen enthalten.`;
+  }
+
+  if (input.stornobedingungen.trim().length > VERTRAG_STORNO_MAX) {
+    errors.stornobedingungen = `Die Stornobedingungen dürfen höchstens ${VERTRAG_STORNO_MAX} Zeichen enthalten.`;
+  }
+
+  if (!istGueltigerVertragsstatus(input.status)) {
+    errors.status = "Bitte einen gültigen Vertragsstatus wählen.";
+  }
+
+  if (input.vertragsdatum.trim() && !isValidDateInput(input.vertragsdatum)) {
+    errors.vertragsdatum = "Bitte ein gültiges Vertragsdatum wählen.";
+  }
+
+  if (input.unterzeichnungsdatum.trim() && !isValidDateInput(input.unterzeichnungsdatum)) {
+    errors.unterzeichnungsdatum = "Bitte ein gültiges Unterzeichnungsdatum wählen.";
+  } else if (input.status === "UNTERSCHRIEBEN" && !input.unterzeichnungsdatum.trim()) {
+    errors.unterzeichnungsdatum = "Für einen unterzeichneten Vertrag wird das Unterzeichnungsdatum benötigt.";
+  }
+
+  if (input.urspruenglich.trim()) {
+    const cents = parseEuroToCents(input.urspruenglich);
+    if (cents === null || Number.isNaN(cents)) {
+      errors.urspruenglich = "Bitte einen gültigen Betrag angeben, z. B. 12500,00.";
+    } else if (cents < 0) {
+      errors.urspruenglich = "Der Vertragswert darf nicht negativ sein.";
+    }
+  }
+
+  if (!input.buchungId.trim()) {
+    errors.buchungId = "Der Vertrag braucht eine Dienstleisterbuchung.";
+  }
+
+  return errors;
+}
+
+export const NACHTRAG_BEZEICHNUNG_MAX = 200;
+export const NACHTRAG_BESCHREIBUNG_MAX = 4000;
+
+export type NachtragInput = {
+  vertragId: string;
+  bezeichnung: string;
+  beschreibung: string;
+  datum: string;
+  aenderung: string;
+  stornobedingungen: string;
+};
+
+/** Validiert einen Nachtrag. Der Änderungsbetrag darf positiv, negativ oder 0 sein. */
+export function validateNachtrag(input: NachtragInput): Errors {
+  const errors: Errors = {};
+
+  const bezeichnung = input.bezeichnung.trim();
+  if (!bezeichnung) {
+    errors.bezeichnung = "Bitte eine Bezeichnung für den Nachtrag angeben.";
+  } else if (bezeichnung.length > NACHTRAG_BEZEICHNUNG_MAX) {
+    errors.bezeichnung = `Die Bezeichnung darf höchstens ${NACHTRAG_BEZEICHNUNG_MAX} Zeichen enthalten.`;
+  }
+
+  if (input.beschreibung.trim().length > NACHTRAG_BESCHREIBUNG_MAX) {
+    errors.beschreibung = `Die Beschreibung darf höchstens ${NACHTRAG_BESCHREIBUNG_MAX} Zeichen enthalten.`;
+  }
+
+  if (input.stornobedingungen.trim().length > VERTRAG_STORNO_MAX) {
+    errors.stornobedingungen = `Die Stornobedingungen dürfen höchstens ${VERTRAG_STORNO_MAX} Zeichen enthalten.`;
+  }
+
+  if (input.datum.trim() && !isValidDateInput(input.datum)) {
+    errors.datum = "Bitte ein gültiges Nachtragsdatum wählen.";
+  }
+
+  if (input.aenderung.trim()) {
+    const cents = parseEuroToCents(input.aenderung);
+    if (cents === null || Number.isNaN(cents)) {
+      errors.aenderung = "Bitte einen gültigen Betrag angeben, z. B. 500,00 oder -250,00.";
+    }
+  }
+
+  if (!input.vertragId.trim()) {
+    errors.vertragId = "Der Nachtrag braucht einen Vertrag.";
+  }
+
+  return errors;
+}
+
+export type StornoStufeInput = {
+  vertragId: string;
+  bezeichnung: string;
+  fristTage: string;
+  gebuehrProzent: string;
+  gebuehr: string;
+  bezugsgroesse: string;
+  beschreibung: string;
+};
+
+/** Validiert eine Stornostufe. Alle Felder sind optional; die Server-Action prueft den Vertrag. */
+export function validateStornoStufe(input: StornoStufeInput): Errors {
+  const errors: Errors = {};
+
+  if (input.bezeichnung.trim().length > VERTRAG_BEZEICHNUNG_MAX) {
+    errors.bezeichnung = `Die Bezeichnung darf höchstens ${VERTRAG_BEZEICHNUNG_MAX} Zeichen enthalten.`;
+  }
+
+  if (input.beschreibung.trim().length > VERTRAG_BESCHREIBUNG_MAX) {
+    errors.beschreibung = `Die Beschreibung darf höchstens ${VERTRAG_BESCHREIBUNG_MAX} Zeichen enthalten.`;
+  }
+
+  if (input.fristTage.trim()) {
+    const tage = Number(input.fristTage);
+    if (!Number.isInteger(tage) || tage < 0) {
+      errors.fristTage = "Bitte eine ganze Zahl ab 0 angeben (Tage vor der Veranstaltung).";
+    }
+  }
+
+  if (input.gebuehrProzent.trim()) {
+    const prozent = Number(input.gebuehrProzent);
+    if (!Number.isInteger(prozent) || prozent < 0 || prozent > 100) {
+      errors.gebuehrProzent = "Bitte einen Prozentwert von 0 bis 100 angeben.";
+    }
+  }
+
+  if (input.gebuehr.trim()) {
+    const cents = parseEuroToCents(input.gebuehr);
+    if (cents === null || Number.isNaN(cents)) {
+      errors.gebuehr = "Bitte einen gültigen Betrag angeben, z. B. 250,00.";
+    } else if (cents < 0) {
+      errors.gebuehr = "Die Gebühr darf nicht negativ sein.";
+    }
+  }
+
+  if (!input.vertragId.trim()) {
+    errors.vertragId = "Die Stornostufe braucht einen Vertrag.";
+  }
+
+  return errors;
 }

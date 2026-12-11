@@ -10,6 +10,7 @@ const pages = [
   ["termine", "/termine"],
   ["kunden", "/kunden"],
   ["dienstleister", "/dienstleister"],
+  ["vertraege", "/vertraege"],
 ];
 
 // Detailseite nur aufnehmen, wenn eine konkrete Veranstaltungs-ID uebergeben wird
@@ -17,6 +18,12 @@ const pages = [
 // fest verdrahteten, lokalen Datensaetzen.
 if (process.env.DETAIL_ID) {
   pages.splice(2, 0, ["veranstaltung-detail", `/veranstaltungen/${process.env.DETAIL_ID}`]);
+}
+
+// Vertragsdetailseite nur aufnehmen, wenn eine konkrete Vertrags-ID uebergeben wird
+// (z. B. VERTRAG_ID=<id> node scripts/shots.mjs after). Keine fest verdrahteten Datensaetze.
+if (process.env.VERTRAG_ID) {
+  pages.push(["vertrag-detail", `/vertraege/${process.env.VERTRAG_ID}`]);
 }
 
 const viewports = [

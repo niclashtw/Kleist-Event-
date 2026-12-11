@@ -7,7 +7,7 @@ import { VERANSTALTUNGSSTATUS, optionLabel, optionTone } from "@/lib/options";
 import { formatCents } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { berechneVendorCutoffUebersicht, cutoffStatusLabel, cutoffStatusTone } from "@/lib/cutoff";
-import { berechneBudget } from "@/lib/budget";
+import { berechneBudget, zuBuchungKosten } from "@/lib/budget";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +28,7 @@ export default async function VeranstaltungenPage() {
           bestaetigtCent: true,
           geaendertAm: true,
           dienstleister: { select: { firma: true } },
+          vertraege: { select: { nachtraege: { select: { aenderungCent: true, status: true } } } },
         },
       },
       aufgaben: { select: { erledigt: true } },
@@ -73,7 +74,7 @@ export default async function VeranstaltungenPage() {
               akzeptanzen: veranstaltung.risikoakzeptanzen,
               heute,
             });
-            const budget = berechneBudget(veranstaltung.budgetCent, veranstaltung.buchungen);
+            const budget = berechneBudget(veranstaltung.budgetCent, veranstaltung.buchungen.map(zuBuchungKosten));
             const aufgabenGesamt = veranstaltung.aufgaben.length;
             const aufgabenErledigt = veranstaltung.aufgaben.filter((aufgabe) => aufgabe.erledigt).length;
             const aufgabenProzent = aufgabenGesamt === 0 ? 0 : Math.round((aufgabenErledigt / aufgabenGesamt) * 100);
