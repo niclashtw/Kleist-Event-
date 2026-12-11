@@ -14,8 +14,11 @@ import {
   BUCHUNGSSTATUS,
   KUNDENTYPEN,
   VERANSTALTUNGSSTATUS,
+  istGueltigeRechnungsart,
+  istGueltigeRechnungsrichtung,
   istGueltigerVertragsstatus,
 } from "./options";
+import { pruefeRechnungsKonsistenz } from "./rechnungen";
 import type { Errors } from "./forms";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -542,6 +545,130 @@ export function validateStornoStufe(input: StornoStufeInput): Errors {
 
   if (!input.vertragId.trim()) {
     errors.vertragId = "Die Stornostufe braucht einen Vertrag.";
+  }
+
+  return errors;
+}
+
+export const RECHNUNG_NUMMER_MAX = 60;
+export const RECHNUNG_BESCHREIBUNG_MAX = 2000;
+export const ZAHLUNG_REFERENZ_MAX = 120;
+export const ZAHLUNG_NOTIZ_MAX = 1000;
+
+export type RechnungInput = {
+  veranstaltungId: string;
+  buchungId: string;
+  richtung: string;
+  art: string;
+  rechnungsnummer: string;
+  betrag: string;
+  rechnungsdatum: string;
+  versandAm: string;
+  eingangAm: string;
+  faelligkeit: string;
+  beschreibung: string;
+};
+
+/** Validiert eine Rechnung (Pflichtfelder, Betrag, Datum, Richtung/Art/Buchung-Konsistenz). */
+export function validateRechnung(input: RechnungInput): Errors {
+  const errors: Errors = {};
+
+  if (!input.veranstaltungId.trim()) {
+    errors.veranstaltungId = "Die Rechnung braucht eine Veranstaltung.";
+  }
+
+  if (!istGueltigeRechnungsrichtung(input.richtung)) {
+    errors.richtung = "Bitte eine gültige Rechnungsrichtung wählen.";
+  }
+  if (!istGueltigeRechnungsart(input.art)) {
+    errors.art = "Bitte eine gültige Rechnungsart wählen.";
+  }
+  if (!errors.richtung && !errors.art) {
+    const konsistenz = pruefeRechnungsKonsistenz({
+      richtung: input.richtung,
+      art: input.art,
+      buchungId: input.buchungId,
+    });
+    if (konsistenz) errors.buchungId = konsistenz;
+  }
+
+  if (!input.betrag.trim()) {
+    errors.betrag = "Bitte einen Rechnungsbetrag angeben.";
+  } else {
+    const cents = parseEuroToCents(input.betrag);
+    if (cents === null || Number.isNaN(cents)) {
+      errors.betrag = "Bitte einen gültigen Betrag angeben, z. B. 12500,00.";
+    } else if (cents <= 0) {
+      errors.betrag = "Der Rechnungsbetrag muss größer als 0 sein.";
+    }
+  }
+
+  if (input.rechnungsnummer.trim().length > RECHNUNG_NUMMER_MAX) {
+    errors.rechnungsnummer = `Die Rechnungsnummer darf höchstens ${RECHNUNG_NUMMER_MAX} Zeichen enthalten.`;
+  }
+  if (input.beschreibung.trim().length > RECHNUNG_BESCHREIBUNG_MAX) {
+    errors.beschreibung = `Die Beschreibung darf höchstens ${RECHNUNG_BESCHREIBUNG_MAX} Zeichen enthalten.`;
+  }
+
+  if (input.rechnungsdatum.trim() && !isValidDateInput(input.rechnungsdatum)) {
+    errors.rechnungsdatum = "Bitte ein gültiges Rechnungsdatum wählen.";
+  }
+  if (input.versandAm.trim() && !isValidDateInput(input.versandAm)) {
+    errors.versandAm = "Bitte ein gültiges Versanddatum wählen.";
+  }
+  if (input.eingangAm.trim() && !isValidDateInput(input.eingangAm)) {
+    errors.eingangAm = "Bitte ein gültiges Eingangsdatum wählen.";
+  }
+  if (input.faelligkeit.trim() && !isValidDateInput(input.faelligkeit)) {
+    errors.faelligkeit = "Bitte ein gültiges Fälligkeitsdatum wählen.";
+  }
+
+  return errors;
+}
+
+export type ZahlungInput = {
+  rechnungId: string;
+  betrag: string;
+  zahlungsdatum: string;
+  referenz: string;
+  notiz: string;
+};
+
+/**
+ * Validiert eine Zahlung. Betraege muessen positiv sein, das Zahlungsdatum darf nicht in der
+ * Zukunft liegen (es handelt sich um tatsaechlich erfolgte Zahlungen).
+ */
+export function validateZahlung(input: ZahlungInput): Errors {
+  const errors: Errors = {};
+
+  if (!input.rechnungId.trim()) {
+    errors.rechnungId = "Die Zahlung braucht eine Rechnung.";
+  }
+
+  if (!input.betrag.trim()) {
+    errors.betrag = "Bitte einen Zahlungsbetrag angeben.";
+  } else {
+    const cents = parseEuroToCents(input.betrag);
+    if (cents === null || Number.isNaN(cents)) {
+      errors.betrag = "Bitte einen gültigen Betrag angeben, z. B. 500,00.";
+    } else if (cents <= 0) {
+      errors.betrag = "Der Zahlungsbetrag muss größer als 0 sein.";
+    }
+  }
+
+  if (!input.zahlungsdatum.trim()) {
+    errors.zahlungsdatum = "Bitte das tatsächliche Zahlungsdatum angeben.";
+  } else if (!isValidDateInput(input.zahlungsdatum)) {
+    errors.zahlungsdatum = "Bitte ein gültiges Zahlungsdatum wählen.";
+  } else if (istZukunftsDatum(parseDateInput(input.zahlungsdatum))) {
+    errors.zahlungsdatum = "Das Zahlungsdatum darf nicht in der Zukunft liegen.";
+  }
+
+  if (input.referenz.trim().length > ZAHLUNG_REFERENZ_MAX) {
+    errors.referenz = `Die Referenz darf höchstens ${ZAHLUNG_REFERENZ_MAX} Zeichen enthalten.`;
+  }
+  if (input.notiz.trim().length > ZAHLUNG_NOTIZ_MAX) {
+    errors.notiz = `Die Notiz darf höchstens ${ZAHLUNG_NOTIZ_MAX} Zeichen enthalten.`;
   }
 
   return errors;

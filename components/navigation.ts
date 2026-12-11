@@ -4,6 +4,7 @@ import {
   FileSignature,
   LayoutDashboard,
   ListChecks,
+  Receipt,
   Truck,
   Users,
   type LucideIcon,
@@ -40,9 +41,11 @@ export const navigationGroups: NavGroup[] = [
   },
   {
     label: "Verwaltung",
-    items: [{ href: "/vertraege", label: "Verträge", icon: FileSignature }],
+    items: [
+      { href: "/vertraege", label: "Verträge", icon: FileSignature },
+      { href: "/rechnungen", label: "Rechnungen", icon: Receipt },
+    ],
   },
-  // Vorbereitet fuer F-009 (Rechnungen) – bewusst noch ohne Eintrag.
 ];
 
 export const navigation: NavItem[] = navigationGroups.flatMap((group) => group.items);

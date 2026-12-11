@@ -48,6 +48,7 @@ model Veranstaltung {
   risikoakzeptanzen    Risikoakzeptanz[]
   aufgaben             Aufgabe[]
   termine              Termin[]
+  rechnungen           Rechnung[]
 
   @@index([kundeId])
 }
@@ -147,6 +148,7 @@ model Buchung {
   budgetFreigaben       BudgetFreigabe[]
   risikoakzeptanzen     Risikoakzeptanz[]
   vertraege             Vertrag[]              @relation("BuchungVertraege")
+  rechnungen            Rechnung[]
   // Der Vertrag, der als Bestaetigungsgrundlage fuer diese verbindliche Buchung diente (BR02).
   // Optional; bei Bestandsbuchungen ohne Vertragsdatensatz bleibt das Feld leer.
   bestaetigenderVertragId String?
@@ -168,8 +170,13 @@ model Anzahlung {
   geaendertAm     DateTime @updatedAt
   veranstaltungId String
   veranstaltung   Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Cascade)
+  // Optionale Zuordnung einer bestehenden Anzahlung zu einer Anzahlungsrechnung (F-009).
+  // Die Zuordnung erzeugt keine neue Geldbewegung; die Anzahlung bleibt die zentrale Quelle.
+  rechnungId      String?
+  rechnung        Rechnung? @relation(fields: [rechnungId], references: [id], onDelete: SetNull)
 
   @@index([veranstaltungId])
+  @@index([rechnungId])
 }
 
 // AnzahlungEreignis: nachvollziehbare Dokumentation jeder Erfassung, Korrektur und
@@ -343,4 +350,110 @@ model Nachtrag {
   budgetFreigaben        BudgetFreigabe[]
 
   @@index([vertragId])
+}
+
+// ---------------------------------------------------------------------------
+// F-009: Rechnungen und Zahlungen
+// ---------------------------------------------------------------------------
+
+// Rechnung: Ausgangsrechnung (Kleist Event stellt dem Kunden) oder Eingangsrechnung
+// (Dienstleister stellt Kleist Event). Jede Rechnung gehoert genau einer Veranstaltung.
+// Ausgangsrechnungen beziehen sich auf den Kunden der Veranstaltung; Dienstleisterrechnungen
+// gehoeren zusaetzlich zu genau einer Buchung (der Dienstleister wird darueber abgeleitet).
+// Betraege werden ganzzahlig in Cent gespeichert. Der Zahlungsstatus wird nicht gespeichert,
+// sondern aus den zugeordneten Zahlungen abgeleitet (keine widerspruechliche Zahlungslogik).
+// status: ENTWURF (unverbindlich) | FESTGESCHRIEBEN (verbindlich erfasst/gestellt).
+// richtung: AUSGANG | EINGANG; art: ANZAHLUNG | REST | DIENSTLEISTER.
+model Rechnung {
+  id              String   @id @default(cuid())
+  rechnungsnummer String?
+  richtung        String   @default("AUSGANG")
+  art             String
+  status          String   @default("ENTWURF")
+  betragCent      Int
+  rechnungsdatum  DateTime?
+  versandAm       DateTime?
+  eingangAm       DateTime?
+  faelligkeit     DateTime?
+  beschreibung    String?
+  erstelltAm      DateTime @default(now())
+  geaendertAm     DateTime @updatedAt
+  veranstaltungId String
+  buchungId       String?
+  veranstaltung   Veranstaltung @relation(fields: [veranstaltungId], references: [id], onDelete: Restrict)
+  buchung         Buchung?      @relation(fields: [buchungId], references: [id], onDelete: Restrict)
+  zahlungen       Zahlung[]
+  dokumente       RechnungDokument[]
+  ereignisse      RechnungEreignis[]
+  anzahlungen     Anzahlung[]
+
+  @@index([veranstaltungId])
+  @@index([buchungId])
+}
+
+// Zahlung: tatsaechlich dokumentierter Rechnungsausgleich (Ein- oder Ausgang) zu genau einer
+// Rechnung. Anzahlungsrechnungen werden weiterhin ueber die bestehende Anzahlung erfasst; fuer
+// alle uebrigen Rechnungen ist Zahlung die zentrale Quelle. Mehrere (Teil-)Zahlungen sind
+// zulaessig. Korrekturen werden in ZahlungEreignis dokumentiert.
+model Zahlung {
+  id            String   @id @default(cuid())
+  rechnungId    String
+  betragCent    Int
+  zahlungsdatum DateTime
+  referenz      String?
+  notiz         String?
+  erstelltAm    DateTime @default(now())
+  geaendertAm   DateTime @updatedAt
+  rechnung      Rechnung @relation(fields: [rechnungId], references: [id], onDelete: Restrict)
+
+  @@index([rechnungId])
+}
+
+// ZahlungEreignis: nachvollziehbare Dokumentation jeder Zahlungserfassung, -korrektur und
+// -loeschung. Die zahlungId wird bewusst als reine Kennung ohne Fremdschluessel gespeichert,
+// damit die Historie auch nach dem Loeschen erhalten bleibt (analog AnzahlungEreignis).
+model ZahlungEreignis {
+  id                String   @id @default(cuid())
+  zahlungId         String
+  rechnungId        String
+  aktion            String
+  betragVorherCent  Int?
+  betragNachherCent Int?
+  notiz             String?
+  zeitpunkt         DateTime @default(now())
+
+  @@index([zahlungId])
+  @@index([rechnungId])
+}
+
+// RechnungEreignis: Historie nichtfinanzieller Rechnungsvorgaenge (Status, Versand, Zuordnung
+// einer Anzahlung). Rechnungen sind grundsaetzlich nicht frei editierbar, sobald sie
+// festgeschrieben sind; jede relevante Aenderung wird hier dokumentiert.
+model RechnungEreignis {
+  id         String   @id @default(cuid())
+  rechnungId String
+  aktion     String
+  notiz      String?
+  zeitpunkt  DateTime @default(now())
+  rechnung   Rechnung @relation(fields: [rechnungId], references: [id], onDelete: Cascade)
+
+  @@index([rechnungId])
+}
+
+// RechnungDokument: hochgeladene Datei (PDF) oder externer Verweis zu genau einer Rechnung.
+// Nutzt dieselben Sicherheitsfunktionen wie VertragDokument (F-008), jedoch ein eigenes
+// Upload-Verzeichnis. dateiname dient nur als sicher behandelter Anzeigetext.
+model RechnungDokument {
+  id              String   @id @default(cuid())
+  rechnungId      String
+  dateiname       String
+  mimeTyp         String
+  groesseBytes    Int      @default(0)
+  speicherPfad    String?
+  externerVerweis String?
+  sha256          String?
+  erstelltAm      DateTime @default(now())
+  rechnung        Rechnung @relation(fields: [rechnungId], references: [id], onDelete: Restrict)
+
+  @@index([rechnungId])
 }

@@ -20,6 +20,7 @@ import { formatDate, germanToday, toDateInput } from "@/lib/format";
 import { berechneVendorCutoffUebersicht, cutoffStatusLabel } from "@/lib/cutoff";
 import { berechneBudget, zuBuchungKosten } from "@/lib/budget";
 import { berechneAnzahlung, summeAnzahlungenCent } from "@/lib/anzahlung";
+import { berechneBr05 } from "@/lib/br05";
 import {
   berechneDashboardKennzahlen,
   erkenneStatusKonflikte,
@@ -81,6 +82,7 @@ export default async function UebersichtPage({
           },
         },
         anzahlungen: { select: { betragCent: true, eingangAm: true } },
+        rechnungen: { select: { id: true, richtung: true, art: true, status: true, betragCent: true, versandAm: true } },
         risikoakzeptanzen: {
           select: { id: true, buchungId: true, begruendung: true, zeitpunkt: true, cutoffAm: true, zurueckgenommenAm: true },
         },
@@ -167,6 +169,27 @@ export default async function UebersichtPage({
         detail: "Die erforderliche Anzahlung (30 %) ist noch nicht vollständig eingegangen.",
         href: `/veranstaltungen/${veranstaltung.id}`,
         rang: RANG.info,
+      });
+    }
+    const br05 = berechneBr05({
+      datum: veranstaltung.datum,
+      veranstaltungsstatus: veranstaltung.veranstaltungsstatus,
+      angebotsstatus: veranstaltung.angebotsstatus,
+      rechnungen: veranstaltung.rechnungen,
+      heute,
+    });
+    if (br05.warnungAktiv) {
+      warnungen.push({
+        tone: br05.status === "FEHLT" ? "danger" : "warning",
+        title: `Restrechnung (BR05) · ${veranstaltung.bezeichnung}`,
+        detail:
+          br05.status === "FEHLT"
+            ? "Die Restrechnung fehlt (spätestens 14 Tage vor der Veranstaltung zu versenden)."
+            : br05.status === "NICHT_VERSENDET"
+              ? "Die Restrechnung ist noch nicht als versendet dokumentiert."
+              : "Die Restrechnung wurde verspätet versendet.",
+        href: `/veranstaltungen/${veranstaltung.id}?tab=finanzen`,
+        rang: RANG[br05.status === "FEHLT" ? "danger" : "warning"],
       });
     }
   }

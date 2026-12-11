@@ -682,3 +682,129 @@ F-001 bis F-011 und der Fertigstellungsstatus von F-001 bis F-007 bleiben erhalt
 ## Weitere Entscheidungen
 
 Weitere fachliche und technische Entscheidungen werden während der Entwicklung mit Datum und Begründung ergänzt.
+
+## F-009 – Rechnungen, Zahlungen und BR05 (11.12.2026)
+
+- **Rechnungsmodell (additiv):** Neue Entität `Rechnung` (Ausgangs-/Eingangsrechnung) mit
+  `rechnungsnummer` (optional, manuell), `richtung` (`AUSGANG`/`EINGANG`), `art`
+  (`ANZAHLUNG`/`REST`/`DIENSTLEISTER`), `status` (`ENTWURF`/`FESTGESCHRIEBEN`), `betragCent`,
+  `rechnungsdatum`, `versandAm` (Ausgang), `eingangAm` (Eingang), `faelligkeit` (optional),
+  `beschreibung`, `erstelltAm`/`geaendertAm`. Jede Rechnung gehört genau einer Veranstaltung
+  (`onDelete: Restrict`). Ausgangsrechnungen beziehen sich auf den Kunden der Veranstaltung;
+  Dienstleisterrechnungen gehören zusätzlich zu genau einer Buchung. Kunde/Dienstleister werden
+  über Veranstaltung/Buchung abgeleitet – keine redundanten, widersprüchlichen Zuordnungen.
+- **Konsistenzregeln (serverseitig):** Anzahlung/Rest sind ausschließlich Ausgangsrechnungen ohne
+  Buchung; Dienstleisterrechnungen sind ausschließlich Eingangsrechnungen mit Buchung. Die Buchung
+  muss zur Veranstaltung gehören. Widersprüchliche Kombinationen werden abgelehnt.
+- **Zahlungsmodell:** Neue Entität `Zahlung` (Teilzahlungen möglich) mit `betragCent`,
+  `zahlungsdatum`, `referenz`, `notiz`. Korrekturen werden in `ZahlungEreignis` dokumentiert
+  (ERFASST/KORRIGIERT/GELOESCHT mit Vorher-/Nachher-Betrag; `zahlungId` ohne Fremdschlüssel, damit
+  die Historie erhalten bleibt). Beträge ganzzahlig in Cent; Betrag > 0; zukünftige Zahlungsdaten
+  werden serverseitig abgelehnt; einfacher Token-Schutz verhindert versehentliche Mehrfachübermittlung
+  (mehrere legitime Zahlungen mit gleichem Betrag/Datum bleiben erlaubt).
+- **Abgeleiteter Zahlungsstatus:** Nicht gespeichert, sondern aus den tatsächlich zugeordneten
+  Zahlungen abgeleitet (`OFFEN`, `TEILWEISE_BEZAHLT`, `BEZAHLT`, `UEBERZAHLT`). Überfälligkeit wird
+  separat aus tatsächlich hinterlegter, überschrittener Fälligkeit und offenem Betrag abgeleitet.
+  Keine erfundenen Standardzahlungsfristen. Ein Entwurf zählt nicht als Forderung/Verbindlichkeit.
+- **Integration bestehender Anzahlungen (Strategie C, risikoärmste Lösung):** `Anzahlung` bleibt die
+  zentrale Quelle für tatsächlich eingegangene Anzahlungen und für BR01; `lib/anzahlung.ts` bleibt
+  unverändert. Für alle übrigen Rechnungen ist `Zahlung` die zentrale Quelle. Additive Spalte
+  `Anzahlung.rechnungId` (optional, `onDelete: SetNull`) verknüpft eine bestehende Anzahlung mit einer
+  Anzahlungsrechnung, ohne eine neue Geldbewegung zu erzeugen. Bestehende Anzahlungen und ihre
+  Historie bleiben vollständig erhalten; es werden keine erfundenen Rechnungen/Zahlungsdaten angelegt.
+  Eine Anzahlungsrechnung allein erfüllt BR01 nicht; nur tatsächlich eingegangene Anzahlungen zählen.
+  Zahlungen auf Anzahlungsrechnungen werden ausschließlich über die bestehende Anzahlungslogik erfasst.
+  Zuordnungen lassen sich aufheben, ohne die ursprüngliche Geldbewegung zu löschen; Zuordnungen zu
+  fremden Veranstaltungen oder falschen Rechnungsarten werden verhindert. Nicht zugeordnete Anzahlungen
+  bleiben in der Finanzübersicht sichtbar (getrennt von offenen Rechnungsforderungen).
+- **Zentraler Finanz-Lesehelfer (`lib/finanzen.ts`):** Vereinigt Anzahlungen und Zahlungen
+  doppelzählungsfrei (jede Geldbewegung liegt in genau einer Quelle). Kennzahlen: Kundenauftragswert,
+  gestellte Kundenrechnungen, erhaltene Kundenzahlungen, nicht zugeordnete Kundenzahlungen, offene
+  Kundenrechnungen, verbindliche Dienstleisterkosten, eingegangene Dienstleisterrechnungen,
+  dokumentierte Dienstleisterzahlungen, historische manuelle Zahlungsstände, offene
+  Dienstleisterrechnungen, noch nicht abgerechnete verbindliche Kosten, kalkulatorische Marge
+  (Auftragswert minus verbindliche Dienstleisterkosten, kein Gewinn) und dokumentierter
+  Zahlungsüberschuss (dokumentierte Kundenzahlungen minus dokumentierte Dienstleisterzahlungen).
+  Bezugszeitraum der zentralen Zahlungssummen: „gesamter erfasster Zeitraum".
+- **Behandlung historisch bezahlter Buchungen:** Manuell als `BEZAHLT` markierte Buchungen (F-004)
+  bleiben gültig und werden nicht mit erfundenen Zahlungen unterlegt. Der historische Stand entspricht
+  den ursprünglich bestätigten Kosten und wird ausdrücklich als „historisch manuell erfasster
+  Zahlungsstand" gekennzeichnet (keine nachgewiesene Bankzahlung). Sobald dokumentierte Zahlungen den
+  historischen Stand erreichen, gilt er als durch Belege abgelöst (keine Doppelzählung – verhindert
+  z. B. 10.500 € statt 5.500 €). Der operative Buchungsstatus und der finanzielle Zahlungsstand bleiben
+  getrennt; BR01–BR04 bleiben unverändert.
+- **BR05 (Restrechnung):** Geprüft wird ausschließlich der **Versand** einer festgeschriebenen
+  Restrechnung, nicht der Zahlungseingang. Stichtag = Veranstaltungsdatum minus 14 Kalendertage
+  (Europe/Berlin). Versand am Stichtag ist fristgerecht; ein Entwurf oder eine festgeschriebene
+  Restrechnung ohne Versanddatum erfüllt BR05 nicht; zukünftige Versanddaten zählen nicht. Status:
+  `KEIN_DATUM`, `INAKTIV`, `LAEUFT`, `FRISTGERECHT`, `FEHLT`, `NICHT_VERSENDET`, `VERSPAETET`.
+  Bei abgesagten Veranstaltungen und abgelehnten Angeboten keine aktiven Warnungen; bei durchgeführten
+  Veranstaltungen historische Anzeige. Neuberechnung erfolgt automatisch bei Datumsänderung (abgeleitet,
+  nichts gespeichert). Keine automatische E-Mail-Versendung, keine Pflicht zur Zahlung vor dem Event.
+- **Restrechnungsbetrag:** Regulärer Vorschlag 70 % des Auftragswerts; angezeigt werden zusätzlich der
+  fakturierte und der noch nicht fakturierte Auftragswert. Die Restrechnung ist ausdrücklich nicht
+  automatisch der offene Zahlungsbetrag. Abweichende Beträge (z. B. bei abweichender Anzahlungsrechnung
+  oder geändertem Auftragswert) sind möglich, müssen aber im Formular **ausdrücklich bestätigt** werden
+  (Checkbox, serverseitig erzwungen). Die Abweichung wird als `RechnungEreignis` (`ABWEICHUNG_BESTAETIGT`)
+  mit regulärem und erfasstem Betrag dokumentiert. Es werden keine bestehenden Rechnungen automatisch
+  überschrieben. Keine Umsatzsteuerberechnung (netto/brutto bleibt offene Kundenfrage).
+- **Dienstleisterrechnungen und Budget:** Rechnungsbeträge erzeugen keine zusätzlichen verbindlichen
+  Buchungskosten. Die Budgetüberwachung (BR03) bleibt auf ursprünglichen bestätigten Kosten plus
+  verbindlichen Nachtrags-Deltas. Abweichungen zwischen Vertragswert und Rechnungsbetrag sind sichtbar,
+  ändern den Vertrag aber nicht automatisch (dafür gilt die Nachtragslogik). Zahlungsausgleich zu
+  bezahlten Buchungen (F-008) erfolgt über zusätzliche Rechnung + tatsächliche Zahlung; negative
+  Nachträge lösen keine automatische Rückzahlung aus.
+- **Dokumentenverwaltung:** Neue Entität `RechnungDokument` mit Wiederverwendung von `lib/upload.ts`
+  (PDF bis 10 MB, Signaturprüfung, sicherer Anzeigename, temp+rename, keine verwaisten Dateien,
+  externer Verweis nur http/https ohne serverseitigen Abruf). Bereitstellung über den Route Handler
+  `app/rechnungen/dokumente/[id]/route.ts`. Die bestehende Next.js-Upload-Konfiguration
+  (`bodySizeLimit: 12mb`) wird mitgenutzt.
+- **Löschschutz und Historie:** Entwürfe dürfen nach Bestätigung gelöscht werden; festgeschriebene
+  Rechnungen sind vor Löschung geschützt (auch ohne Zahlung/Dokument). Zahlungskorrekturen bleiben
+  historisch nachvollziehbar; nichtfinanzielle Rechnungsänderungen werden in `RechnungEreignis`
+  dokumentiert. Veranstaltungen/Buchungen mit Rechnungen sind vor Löschung geschützt (`Restrict`).
+  Eine Veranstaltungsabsage löscht keine Rechnungen/Zahlungen/Dokumente. Keine Gutschriften-,
+  Stornorechnungs- oder Rückerstattungslogik (→ F-010).
+- **Benutzeroberfläche (DESIGN-01):** Neuer Menüpunkt „Rechnungen" (Gruppe Verwaltung), zentrale
+  Übersicht mit vier Kennzahlen (offene Kundenforderungen, offene Dienstleisterrechnungen, erhaltene
+  Zahlungen, geleistete Zahlungen), Suche und Filtern (Richtung, Status, Zahlungsstatus, Veranstaltung),
+  Rechnungsdetailseite mit direkter Zahlungserfassung, Dokumenten und Historie sowie neuer Tab
+  „Finanzen" auf der Veranstaltungsdetailseite (inkl. Anzahlungsstand, BR05-Frist, Marge und
+  Abweichungen). Rechnungen sind aus der Buchungsübersicht erreichbar. Das Dashboard wurde um
+  BR05-Hinweise ergänzt; keine internen Codes in der Oberfläche.
+- **Datenmodelländerung / Migration:** Additive Migration
+  `20261211102906_add_rechnung_zahlung_dokument` (neue Tabellen `Rechnung`, `Zahlung`,
+  `ZahlungEreignis`, `RechnungEreignis`, `RechnungDokument`; neue Spalte `Anzahlung.rechnungId`).
+  Bestehende Daten bleiben vollständig erhalten.
+- **Formular-Reset (Bugfix nach manuellem Test):** React setzt ein Formular nach jeder Server-Action
+  zurück. Dadurch gingen bei einem Validierungsfehler Veranstaltung, Richtung und Dienstleisterbuchung
+  verloren (Pflichtfeld-Meldung trotz Auswahl). `components/rechnung-form.tsx` nutzt jetzt das
+  `prevState`/`formVersion`-Muster (Formular-Neuaufbau aus den zurückgegebenen Werten, wie
+  `components/buchung-form.tsx`); die Buchungsliste wird auf die gewählte Veranstaltung gefiltert.
+  Abgesichert durch einen zweiten Browserablauf in `e2e/f-009.spec.ts`.
+- **Tests:** Ergänzt wurden `tests/rechnungen-logik.test.ts`, `tests/br05.test.ts`,
+  `tests/finanzen.test.ts`, `tests/rechnungen-actions.test.ts`, `tests/rechnungen-zeitzone.test.ts`
+  sowie die Browserabläufe in `e2e/f-009.spec.ts`. Stand nach F-009: **383 Vitest-Tests** und
+  **26 Playwright-Tests** erfolgreich, TypeScript-Check sauber, Webpack-Produktions-Build erfolgreich.
+  Die Zeitzonentests laufen unter `TZ=UTC`, `TZ=Europe/Berlin` und `TZ=America/New_York` identisch.
+  Hinweis: Das neue DB-Test-File räumt nach jedem Test auf, weil `Rechnung`/`Zahlung` Veranstaltung
+  und Buchung mit `onDelete: Restrict` referenzieren und sonst die Aufräum-Helfer der Bestandstests an
+  einer Fremdschlüsselverletzung scheitern würden.
+- **Technische Erweiterungen (Implementierungsentscheidungen, keine neuen Kundenanforderungen):**
+  Teilzahlungen, eigenes Zahlungsmodell und die abgeleiteten Kennzahlen. Die SPEC führt Teilzahlungen
+  und Sammelrechnungen weiterhin als offene Frage; veranstaltungsübergreifende Sammelrechnungen sind
+  bewusst nicht umgesetzt.
+- **Offene fachliche Fragen (nicht eigenmächtig entschieden):** (1) Teilzahlungen/Sammelrechnungen.
+  (2) Wann genau die Restzahlung eingehen muss (SPEC offen; keine Pflicht vor dem Event erfunden).
+  (3) Netto/brutto (keine Umsatzsteuerberechnung). (4) Abweichender Restrechnungsbetrag bei abweichender
+  Anzahlung/Auftragswert (umgesetzt: regulär 70 % bzw. nicht fakturierter Auftragswert, Abweichung nur mit
+  ausdrücklicher Bestätigung und Dokumentation; die grundsätzliche fachliche Freigabe von Abweichungen
+  bleibt offen).
+  (5) Eingeschränkter Rechnungszugriff des Ehemanns (bleibt bis Klärung zurückgestellt; V1 nur Sabine).
+- **Abgrenzung zu F-010:** Nicht Bestandteil: vollständiger Stornoprozess, Stornogebühren/Rückerstattung,
+  Gutschriften/Stornorechnungen, Mahnwesen, automatischer Versand/Zahlungsverkehr, Buchhaltung/Steuer,
+  Bankanbindung und Rechte-/Benutzerverwaltung.
+
+## Weitere Entscheidungen
+
+Weitere fachliche und technische Entscheidungen werden während der Entwicklung mit Datum und Begründung ergänzt.

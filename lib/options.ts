@@ -166,3 +166,47 @@ export const NACHTRAG_GRUNDLAGEN: Option[] = [
 export function istNachtragsgrundlageErlaubt(value: string | null | undefined): boolean {
   return NACHTRAG_GRUNDLAGEN.some((option) => option.value === value);
 }
+
+// --- F-009: Rechnungen und Zahlungen ---
+
+// Rechnungsrichtung: Ausgang (Kleist Event stellt dem Kunden) oder Eingang (Dienstleister
+// stellt Kleist Event). Klar getrennt von Rechnungsart und Zahlungsstatus.
+export const RECHNUNGSRICHTUNG: Option[] = [
+  { value: "AUSGANG", label: "Ausgangsrechnung (an Kunde)", tone: "info" },
+  { value: "EINGANG", label: "Eingangsrechnung (von Dienstleister)", tone: "neutral" },
+];
+
+export function istGueltigeRechnungsrichtung(value: string | null | undefined): boolean {
+  return RECHNUNGSRICHTUNG.some((option) => option.value === value);
+}
+
+// Rechnungsart. Anzahlung und Rest sind Ausgangsrechnungen; Dienstleisterrechnung ist eine
+// Eingangsrechnung zu genau einer Buchung.
+export const RECHNUNGSART: Option[] = [
+  { value: "ANZAHLUNG", label: "Anzahlungsrechnung", tone: "info" },
+  { value: "REST", label: "Restrechnung", tone: "accent" },
+  { value: "DIENSTLEISTER", label: "Dienstleisterrechnung", tone: "neutral" },
+];
+
+export function istGueltigeRechnungsart(value: string | null | undefined): boolean {
+  return RECHNUNGSART.some((option) => option.value === value);
+}
+
+// Gespeicherter Rechnungslebenszyklus. Ein Entwurf ist unverbindlich und zaehlt nicht als
+// Forderung/Verbindlichkeit. Der Zahlungsstatus wird separat abgeleitet.
+export const RECHNUNGSSTATUS: Option[] = [
+  { value: "ENTWURF", label: "Entwurf", tone: "neutral" },
+  { value: "FESTGESCHRIEBEN", label: "Festgeschrieben", tone: "success" },
+];
+
+export function istGueltigerRechnungsstatus(value: string | null | undefined): boolean {
+  return RECHNUNGSSTATUS.some((option) => option.value === value);
+}
+
+// Abgeleiteter Zahlungsstatus einer Rechnung (nicht gespeichert).
+export const ZAHLUNGSSTATUS_OPTIONEN: Option[] = [
+  { value: "OFFEN", label: "Offen", tone: "neutral" },
+  { value: "TEILWEISE_BEZAHLT", label: "Teilweise bezahlt", tone: "warning" },
+  { value: "BEZAHLT", label: "Bezahlt", tone: "success" },
+  { value: "UEBERZAHLT", label: "Überzahlt", tone: "accent" },
+];

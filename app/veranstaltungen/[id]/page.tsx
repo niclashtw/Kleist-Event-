@@ -32,6 +32,10 @@ import { berechneAnzahlung, summeAnzahlungenCent } from "@/lib/anzahlung";
 import { berechneBudget, zuBuchungKosten } from "@/lib/budget";
 import { effektiveBuchungskostenCent } from "@/lib/nachtraege";
 import { berechneVendorCutoffUebersicht, cutoffStatusLabel } from "@/lib/cutoff";
+import { berechneRechnungsKennzahlen, ladeRechnungenFuerVeranstaltung } from "@/lib/rechnungen";
+import { berechneFinanzuebersicht } from "@/lib/finanzen";
+import { berechneBr05 } from "@/lib/br05";
+import { FinanzenDetailBereich } from "@/components/finanzen-detail-bereich";
 import { VendorCutoffOverview } from "@/components/vendor-cutoff-overview";
 import { AufgabenDetailBereich } from "@/components/aufgaben-detail-bereich";
 import { TermineDetailBereich } from "@/components/termine-detail-bereich";
@@ -57,10 +61,18 @@ const CUTOFF_HINWEIS: Partial<Record<string, string>> = {
   RISIKO_AKZEPTIERT: "Alle offenen Buchungen sind bewusst als Risiko akzeptiert und bleiben unverbindlich.",
 };
 
+// Kompakter BR05-Hinweis (Restrechnung spätestens 14 Tage vor der Veranstaltung versendet).
+const BR05_HINWEIS: Partial<Record<string, string>> = {
+  FEHLT: "Die Restrechnung fehlt. Sie muss spätestens 14 Tage vor der Veranstaltung versendet werden.",
+  NICHT_VERSENDET: "Die Restrechnung ist noch nicht als versendet dokumentiert (BR05).",
+  VERSPAETET: "Die Restrechnung wurde verspätet versendet (BR05).",
+};
+
 const TABS = [
   { key: "uebersicht", label: "Übersicht" },
   { key: "buchungen", label: "Buchungen" },
   { key: "vertraege", label: "Verträge" },
+  { key: "finanzen", label: "Finanzen" },
   { key: "aufgaben", label: "Aufgaben" },
   { key: "termine", label: "Termine" },
 ] as const;
@@ -76,7 +88,7 @@ export default async function VeranstaltungDetailPage({
 }) {
   const { id } = await params;
   const { fehler, tab: tabParam } = await searchParams;
-  const [veranstaltung, alleTermine] = await Promise.all([
+  const [veranstaltung, alleTermine, rechnungen] = await Promise.all([
     prisma.veranstaltung.findUnique({
       where: { id },
       include: {
@@ -100,6 +112,7 @@ export default async function VeranstaltungDetailPage({
       },
     }),
     ladeAlleTermine(),
+    ladeRechnungenFuerVeranstaltung(id),
   ]);
 
   if (!veranstaltung) notFound();
@@ -118,6 +131,37 @@ export default async function VeranstaltungDetailPage({
     0,
   );
   const budget = berechneBudget(veranstaltung.budgetCent, veranstaltung.buchungen.map(zuBuchungKosten));
+  const buchungenFinanz = veranstaltung.buchungen.map((buchung) => ({
+    id: buchung.id,
+    status: buchung.status,
+    bestaetigtCent: buchung.bestaetigtCent,
+    verbindlicheKostenCent: effektiveBuchungskostenCent(
+      buchung.bestaetigtCent,
+      buchung.vertraege.flatMap((vertrag) => vertrag.nachtraege),
+    ),
+    dokumentierteZahlungenCent: rechnungen
+      .filter((rechnung) => rechnung.buchung?.id === buchung.id && rechnung.richtung === "EINGANG")
+      .reduce((summe, rechnung) => summe + rechnung.zahlungen.reduce((teil, zahlung) => teil + zahlung.betragCent, 0), 0),
+  }));
+  const finanz = berechneFinanzuebersicht({
+    auftragswertCent: veranstaltung.budgetCent,
+    verbindlicheDienstleisterkostenCent: budget.verbindlichCent,
+    rechnungen,
+    anzahlungen: veranstaltung.anzahlungen,
+    buchungen: buchungenFinanz,
+    heute,
+  });
+  const br05 = berechneBr05({
+    datum: veranstaltung.datum,
+    veranstaltungsstatus: veranstaltung.veranstaltungsstatus,
+    angebotsstatus: veranstaltung.angebotsstatus,
+    rechnungen,
+    heute,
+  });
+  const rechnungZeilen = rechnungen.map((rechnung) => ({
+    ...rechnung,
+    kennzahlen: berechneRechnungsKennzahlen(rechnung, heute),
+  }));
   const cutoffUebersicht = berechneVendorCutoffUebersicht({
     datum: veranstaltung.datum,
     veranstaltungsstatus: veranstaltung.veranstaltungsstatus,
@@ -286,6 +330,24 @@ export default async function VeranstaltungDetailPage({
       ) : null}
 
       <div data-testid="detail-tabs">
+        {tab !== "finanzen" && br05.warnungAktiv && BR05_HINWEIS[br05.status] ? (
+          <div
+            className={cn(
+              "mb-6 flex flex-wrap items-start gap-3 rounded-2xl border px-4 py-3 text-sm",
+              br05.status === "FEHLT" ? "border-danger-line bg-danger-soft text-danger-ink" : "border-warn-line bg-warn-soft text-warn-ink",
+            )}
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">Restrechnung (BR05)</p>
+              <p className="mt-0.5 text-xs leading-relaxed">{BR05_HINWEIS[br05.status]}</p>
+            </div>
+            <Link href={tabHref("finanzen")} className="btn btn-secondary shrink-0 self-center px-3 py-1.5 text-xs">
+              Finanzen
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        ) : null}
         <PageTabs
           items={TABS.map((eintrag) => ({ href: tabHref(eintrag.key), label: eintrag.label }))}
           active={tabHref(tab)}
@@ -642,14 +704,23 @@ export default async function VeranstaltungDetailPage({
                             : "—"}
                         </td>
                         <td className="px-5 py-3.5 text-right">
-                          <Link
-                            href={`/buchungen/${buchung.id}/bearbeiten`}
-                            className="btn btn-ghost px-2 py-1 text-xs"
-                            aria-label={`Buchung für ${buchung.dienstleister.firma} bearbeiten`}
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                            Bearbeiten
-                          </Link>
+                          <div className="flex items-center justify-end gap-1">
+                            <Link
+                              href={`/rechnungen/neu?veranstaltungId=${veranstaltung.id}&buchungId=${buchung.id}`}
+                              className="btn btn-ghost px-2 py-1 text-xs"
+                            >
+                              <Receipt className="h-3.5 w-3.5" />
+                              Rechnung
+                            </Link>
+                            <Link
+                              href={`/buchungen/${buchung.id}/bearbeiten`}
+                              className="btn btn-ghost px-2 py-1 text-xs"
+                              aria-label={`Buchung für ${buchung.dienstleister.firma} bearbeiten`}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              Bearbeiten
+                            </Link>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -679,6 +750,14 @@ export default async function VeranstaltungDetailPage({
       ) : null}
 
       {tab === "vertraege" ? <VertraegeDetailBereich veranstaltungId={veranstaltung.id} /> : null}
+      {tab === "finanzen" ? (
+        <FinanzenDetailBereich
+          veranstaltungId={veranstaltung.id}
+          uebersicht={finanz}
+          br05={br05}
+          rechnungen={rechnungZeilen}
+        />
+      ) : null}
     </div>
   );
 }

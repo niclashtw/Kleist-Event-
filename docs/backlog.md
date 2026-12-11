@@ -17,7 +17,7 @@ Schrittweise Entwicklung einer Eventmanagement-App auf Grundlage der SPEC.md. Di
 | F-006 | Veranstaltungsbezogene Aufgaben erstellen und erledigen | 2 | fertig | Veranstaltung, Aufgabe |
 | F-007 | Veranstaltungstermine planen und anzeigen | 2 | fertig | Veranstaltung, Termin |
 | F-008 | Verträge, Nachträge und Stornobedingungen verwalten | 3 | fertig | BR01–BR03; Buchung, Vertrag, Nachtrag, VertragDokument, StornoStufe |
-| F-009 | Kunden- und Dienstleisterrechnungen sowie Zahlungen verwalten | 3 | offen | BR01, BR05; Veranstaltung, Buchung, Rechnung |
+| F-009 | Kunden- und Dienstleisterrechnungen sowie Zahlungen verwalten | 3 | fertig | BR01, BR05; Veranstaltung, Buchung, Rechnung, Zahlung |
 | F-010 | Veranstaltungsänderungen und Stornierungen bearbeiten | 3 | offen | BR03; Veranstaltung, Buchung, Vertrag, Rechnung |
 | F-011 | Kundenhistorie nutzen und wiederkehrende Veranstaltungen aus Vorlagen erstellen | 3 | offen | Kunde, Veranstaltung, Buchung |
 
